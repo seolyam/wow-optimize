@@ -2,6 +2,7 @@
 #include "combatlog_optimize.h"
 #include "ui_cache.h"
 #include "api_cache.h"
+#include "memory_utils.h"
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
@@ -150,23 +151,7 @@ static LARGE_INTEGER g_gcPerfFreq = {};
 //  Memory Validation
 // ================================================================
 
-static bool IsExecutableMemory(uintptr_t addr) {
-    if (addr == 0) return false;
-    MEMORY_BASIC_INFORMATION mbi;
-    if (VirtualQuery((void*)addr, &mbi, sizeof(mbi)) == 0) return false;
-    if (mbi.State != MEM_COMMIT) return false;
-    return (mbi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ |
-                            PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0;
-}
-
-static bool IsReadableMemory(uintptr_t addr) {
-    if (addr == 0) return false;
-    MEMORY_BASIC_INFORMATION mbi;
-    if (VirtualQuery((void*)addr, &mbi, sizeof(mbi)) == 0) return false;
-    if (mbi.State != MEM_COMMIT) return false;
-    return (mbi.Protect & PAGE_NOACCESS) == 0 &&
-           (mbi.Protect & PAGE_GUARD) == 0;
-}
+// Memory validation: see memory_utils.h (shared)
 
 // ================================================================
 //  Address Resolution

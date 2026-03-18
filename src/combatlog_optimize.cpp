@@ -9,6 +9,7 @@
 // ================================================================
 
 #include "combatlog_optimize.h"
+#include "memory_utils.h"
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
@@ -62,22 +63,7 @@ static ClearEntries_fn g_clearEntries = nullptr;
 //  Helpers
 // ================================================================
 
-static bool IsReadable(uintptr_t addr) {
-    if (addr == 0) return false;
-    MEMORY_BASIC_INFORMATION mbi;
-    if (VirtualQuery((void*)addr, &mbi, sizeof(mbi)) == 0) return false;
-    if (mbi.State != MEM_COMMIT) return false;
-    return !(mbi.Protect & PAGE_NOACCESS) && !(mbi.Protect & PAGE_GUARD);
-}
-
-static bool IsExecutable(uintptr_t addr) {
-    if (addr == 0) return false;
-    MEMORY_BASIC_INFORMATION mbi;
-    if (VirtualQuery((void*)addr, &mbi, sizeof(mbi)) == 0) return false;
-    if (mbi.State != MEM_COMMIT) return false;
-    return (mbi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ |
-                            PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0;
-}
+// Memory validation: use IsReadableMemory/IsExecutableMemory from memory_utils.h
 
 static double GetTimeMs() {
     LARGE_INTEGER li;
@@ -92,7 +78,7 @@ static double GetTimeMs() {
 static int ReadRetention() {
     __try {
         uintptr_t cvarPtr = *(uintptr_t*)Addr::CVar_RetentionPtr;
-        if (!cvarPtr || !IsReadable(cvarPtr + CVAR_INT_OFFSET)) return -1;
+        if (!cvarPtr || !IsReadableMemory(cvarPtr + CVAR_INT_OFFSET)) return -1;
         return *(int*)(cvarPtr + CVAR_INT_OFFSET);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
 }
@@ -100,7 +86,7 @@ static int ReadRetention() {
 static bool WriteRetention(int seconds) {
     __try {
         uintptr_t cvarPtr = *(uintptr_t*)Addr::CVar_RetentionPtr;
-        if (!cvarPtr || !IsReadable(cvarPtr + CVAR_INT_OFFSET)) return false;
+        if (!cvarPtr || !IsReadableMemory(cvarPtr + CVAR_INT_OFFSET)) return false;
         DWORD oldProtect;
         VirtualProtect((void*)(cvarPtr + CVAR_INT_OFFSET), 4, PAGE_READWRITE, &oldProtect);
         *(int*)(cvarPtr + CVAR_INT_OFFSET) = seconds;
@@ -110,7 +96,7 @@ static bool WriteRetention(int seconds) {
 }
 
 static int TryPatchRetention() {
-    if (!IsReadable(Addr::CVar_RetentionPtr)) return 0;
+    if (!IsReadableMemory(Addr::CVar_RetentionPtr)) return 0;
     int current = ReadRetention();
     if (current < 0) return 0;
     if (current <= 0 || current > 100000) return -1;
@@ -153,7 +139,7 @@ bool Init() {
     QueryPerformanceFrequency(&freq);
     g_qpcFreqMs = (double)freq.QuadPart / 1000.0;
 
-    if (IsExecutable(Addr::CombatLogClearEntries))
+    if (IsExecutableMemory(Addr::CombatLogClearEntries))
         g_clearEntries = (ClearEntries_fn)Addr::CombatLogClearEntries;
 
     int ret = TryPatchRetention();
