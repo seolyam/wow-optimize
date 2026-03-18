@@ -322,6 +322,8 @@ static void AddPendingSocket(SOCKET s) {
             }
         }
         g_pendingSockets[g_pendingCount++] = s;
+    } else {
+        Log("WARNING: Pending socket array full (64), socket %d not tracked", (int)s);
     }
     ReleaseSRWLockExclusive(&g_pendingLock);
 }
@@ -717,7 +719,7 @@ static HANDLE WINAPI hooked_CreateFileA(LPCSTR lpFileName, DWORD dwAccess, DWORD
     bool isMPQ = false;
     if (lpFileName && (dwAccess & GENERIC_READ)) {
         const char* ext = strrchr(lpFileName, '.');
-        if (ext && (_stricmp(ext, ".mpq") == 0 || _stricmp(ext, ".MPQ") == 0)) {
+        if (ext && _stricmp(ext, ".mpq") == 0) {
             dwFlags |= FILE_FLAG_SEQUENTIAL_SCAN; isMPQ = true;
         }
     }
@@ -732,7 +734,7 @@ static HANDLE WINAPI hooked_CreateFileW(LPCWSTR lpFileName, DWORD dwAccess, DWOR
     bool isMPQ = false;
     if (lpFileName && (dwAccess & GENERIC_READ)) {
         const wchar_t* ext = wcsrchr(lpFileName, L'.');
-        if (ext && (_wcsicmp(ext, L".mpq") == 0 || _wcsicmp(ext, L".MPQ") == 0)) {
+        if (ext && _wcsicmp(ext, L".mpq") == 0) {
             dwFlags |= FILE_FLAG_SEQUENTIAL_SCAN; isMPQ = true;
         }
     }
