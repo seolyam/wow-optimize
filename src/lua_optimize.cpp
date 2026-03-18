@@ -69,6 +69,7 @@ namespace Addr {
     static constexpr uintptr_t lua_tonumber        = 0x0084E030;
     static constexpr uintptr_t lua_toboolean       = 0x0084E0B0;
     static constexpr uintptr_t lua_type            = 0x0084DEB0;
+    static constexpr uintptr_t LuaFrealloc         = 0x008558E0;  // WoW's custom Lua frealloc
 }
 
 // ================================================================
@@ -324,9 +325,9 @@ static bool ReplaceLuaAllocator(lua_State* L) {
         Log("[LuaOpt-Alloc]  Current frealloc = 0x%08X", (unsigned)currentAlloc);
         Log("[LuaOpt-Alloc]  Current ud       = 0x%08X", (unsigned)currentUD);
 
-        if (currentAlloc != 0x008558E0) {
-            Log("[LuaOpt-Alloc] WARNING: frealloc is not 0x008558E0 (got 0x%08X)",
-                (unsigned)currentAlloc);
+        if (currentAlloc != Addr::LuaFrealloc) {
+            Log("[LuaOpt-Alloc] WARNING: frealloc is not 0x%08X (got 0x%08X)",
+                (unsigned)Addr::LuaFrealloc, (unsigned)currentAlloc);
             Log("[LuaOpt-Alloc] Unexpected allocator — skipping replacement for safety");
             return false;
         }
