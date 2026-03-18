@@ -1,4 +1,5 @@
 #include "ui_cache.h"
+#include "memory_utils.h"
 #include <cstdint>
 #include <cstring>
 #include <cstdio>
@@ -146,13 +147,7 @@ static bool g_active = false;
 //  Auto-Discovery
 // ================================================================
 
-static bool IsExec(uintptr_t addr) {
-    MEMORY_BASIC_INFORMATION mbi;
-    if (VirtualQuery((void*)addr, &mbi, sizeof(mbi)) == 0) return false;
-    if (mbi.State != MEM_COMMIT) return false;
-    return (mbi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ |
-        PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0;
-}
+// Memory validation: use IsExecutableMemory from memory_utils.h
 
 static bool IsValidString(uintptr_t addr, uintptr_t base, size_t modSize) {
     if (addr < base || addr >= base + modSize) return false;
@@ -211,7 +206,7 @@ static DiscoverResult DiscoverMethod(
                 __try { funcPtr = *(uintptr_t*)(refAddr + 4); }
                 __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
 
-                if (!IsExec(funcPtr)) continue;
+                if (!IsExecutableMemory(funcPtr)) continue;
 
                 int matches = 0;
                 for (int j = -20; j <= 20; j++) {

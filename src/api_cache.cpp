@@ -76,7 +76,10 @@ struct CachedRetVal {
 
 struct SpellCacheEntry {
     uint32_t     keyHash;
-    double       timestamp;    // QPC milliseconds when cached
+    uint32_t     spellId;       // actual spell ID (0 if looked up by name)
+    char         spellName[64]; // actual spell name (empty if looked up by ID)
+    bool         byName;        // true if keyed by name, false if by spellId
+    double       timestamp;     // QPC milliseconds when cached
     bool         valid;
     int          retCount;
     int          pushed;
@@ -112,14 +115,19 @@ static inline uint32_t HashStr(const char* s) {
 
 static int __cdecl Hooked_GetSpellInfo(lua_State* L) {
     uint32_t keyHash;
+    uint32_t spellId = 0;
+    const char* spellName = NULL;
+    bool byName = false;
     int argType = lua_type_(L, 1);
 
     if (argType == LUA_TNUMBER) {
-        keyHash = (uint32_t)lua_tonumber_(L, 1);
+        spellId = (uint32_t)lua_tonumber_(L, 1);
+        keyHash = spellId;
     } else if (argType == LUA_TSTRING) {
-        const char* name = lua_tolstring_(L, 1, NULL);
-        if (!name) return orig_GetSpellInfo(L);
-        keyHash = HashStr(name);
+        spellName = lua_tolstring_(L, 1, NULL);
+        if (!spellName) return orig_GetSpellInfo(L);
+        keyHash = HashStr(spellName);
+        byName = true;
     } else {
         return orig_GetSpellInfo(L);
     }
@@ -128,23 +136,35 @@ static int __cdecl Hooked_GetSpellInfo(lua_State* L) {
     SpellCacheEntry* e = &g_cache[slot];
     double now = GetNowMs();
 
-    // ---- Cache hit: check key match AND time-based TTL ----
+    // ---- Cache hit: verify actual key match (not just hash) AND TTL ----
     if (e->valid && e->keyHash == keyHash &&
+        e->byName == byName &&
         (now - e->timestamp) < CACHE_TTL_MS)
     {
-        for (int i = 0; i < e->pushed; i++) {
-            switch (e->vals[i].type) {
-                case LUA_TSTRING:  lua_pushstring_(L, e->vals[i].strVal);       break;
-                case LUA_TNUMBER:  lua_pushnumber_(L, e->vals[i].numVal);       break;
-                case LUA_TBOOLEAN: lua_pushboolean_(L, (int)e->vals[i].numVal); break;
-                default:           lua_pushnil_(L);                              break;
-            }
+        // Validate actual key to prevent hash collision returning wrong data
+        bool keyMatch = false;
+        if (byName) {
+            keyMatch = (spellName && strcmp(e->spellName, spellName) == 0);
+        } else {
+            keyMatch = (e->spellId == spellId);
         }
-        g_hits++;
-        return e->retCount;
+
+        if (keyMatch) {
+            for (int i = 0; i < e->pushed; i++) {
+                switch (e->vals[i].type) {
+                    case LUA_TSTRING:  lua_pushstring_(L, e->vals[i].strVal);       break;
+                    case LUA_TNUMBER:  lua_pushnumber_(L, e->vals[i].numVal);       break;
+                    case LUA_TBOOLEAN: lua_pushboolean_(L, (int)e->vals[i].numVal); break;
+                    default:           lua_pushnil_(L);                              break;
+                }
+            }
+            g_hits++;
+            return e->retCount;
+        }
+        // Hash collision — fall through to miss
     }
 
-    // ---- Cache miss or expired — call original ----
+    // ---- Cache miss, expired, or collision — call original ----
     int topBefore = lua_gettop_(L);
     int ret = orig_GetSpellInfo(L);
     int topAfter = lua_gettop_(L);
@@ -156,6 +176,13 @@ static int __cdecl Hooked_GetSpellInfo(lua_State* L) {
     }
 
     e->keyHash   = keyHash;
+    e->byName    = byName;
+    e->spellId   = spellId;
+    e->spellName[0] = '\0';
+    if (byName && spellName) {
+        strncpy(e->spellName, spellName, sizeof(e->spellName) - 1);
+        e->spellName[sizeof(e->spellName) - 1] = '\0';
+    }
     e->timestamp = now;
     e->valid     = true;
     e->retCount  = ret;

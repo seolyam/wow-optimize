@@ -37,7 +37,8 @@ struct LogEntry {
 
 static LogEntry g_logRing[LOG_RING_SIZE] = {};
 static volatile LONG g_logWritePos = 0;
-static LONG g_logReadPos = 0;
+static volatile LONG g_logReadPos = 0;
+static volatile LONG g_logDropped = 0;
 static HANDLE g_logEvent = NULL;
 static HANDLE g_logThread = NULL;
 static volatile bool g_logShutdown = false;
@@ -84,6 +85,11 @@ static void LogClose() {
         CloseHandle(g_logThread);
         g_logThread = NULL;
     }
+    LONG dropped = g_logDropped;
+    if (dropped > 0 && g_log) {
+        fprintf(g_log, "[LOG] %ld log entries were dropped (ring buffer full)\n", dropped);
+        fflush(g_log);
+    }
     if (g_logEvent) { CloseHandle(g_logEvent); g_logEvent = NULL; }
     if (g_log) { fclose(g_log); g_log = nullptr; }
 }
@@ -94,12 +100,17 @@ extern "C" void Log(const char* fmt, ...) {
     LONG idx = InterlockedIncrement(&g_logWritePos) - 1;
     int slot = idx & LOG_RING_MASK;
 
-    if (g_logRing[slot].ready) return;
+    if (g_logRing[slot].ready) {
+        InterlockedIncrement(&g_logDropped);
+        return;
+    }
 
     SYSTEMTIME st;
     GetLocalTime(&st);
     int offset = _snprintf(g_logRing[slot].text, 32, "[%02d:%02d:%02d.%03d] ",
         st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
+    if (offset < 0) offset = 0;
+    if (offset > 31) offset = 31;
 
     va_list args;
     va_start(args, fmt);
@@ -311,6 +322,8 @@ static void AddPendingSocket(SOCKET s) {
             }
         }
         g_pendingSockets[g_pendingCount++] = s;
+    } else {
+        Log("WARNING: Pending socket array full (64), socket %d not tracked", (int)s);
     }
     ReleaseSRWLockExclusive(&g_pendingLock);
 }
@@ -706,7 +719,7 @@ static HANDLE WINAPI hooked_CreateFileA(LPCSTR lpFileName, DWORD dwAccess, DWORD
     bool isMPQ = false;
     if (lpFileName && (dwAccess & GENERIC_READ)) {
         const char* ext = strrchr(lpFileName, '.');
-        if (ext && (_stricmp(ext, ".mpq") == 0 || _stricmp(ext, ".MPQ") == 0)) {
+        if (ext && _stricmp(ext, ".mpq") == 0) {
             dwFlags |= FILE_FLAG_SEQUENTIAL_SCAN; isMPQ = true;
         }
     }
@@ -721,7 +734,7 @@ static HANDLE WINAPI hooked_CreateFileW(LPCWSTR lpFileName, DWORD dwAccess, DWOR
     bool isMPQ = false;
     if (lpFileName && (dwAccess & GENERIC_READ)) {
         const wchar_t* ext = wcsrchr(lpFileName, L'.');
-        if (ext && (_wcsicmp(ext, L".mpq") == 0 || _wcsicmp(ext, L".MPQ") == 0)) {
+        if (ext && _wcsicmp(ext, L".mpq") == 0) {
             dwFlags |= FILE_FLAG_SEQUENTIAL_SCAN; isMPQ = true;
         }
     }

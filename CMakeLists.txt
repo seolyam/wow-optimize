@@ -7,7 +7,7 @@ include(FetchContent)
 FetchContent_Declare(
     minhook
     GIT_REPOSITORY https://github.com/TsudaKageyu/minhook.git
-    GIT_TAG        master
+    GIT_TAG        v1.3.3
 )
 FetchContent_MakeAvailable(minhook)
 
@@ -58,6 +58,10 @@ target_compile_definitions(wow_optimize PRIVATE
     _WINSOCK_DEPRECATED_NO_WARNINGS
 )
 
+target_compile_options(wow_optimize PRIVATE
+    $<$<CXX_COMPILER_ID:MSVC>:/W4>
+)
+
 # === Proxy DLL (version.dll) — auto-loader ===
 add_library(version SHARED
     src/version_proxy.cpp
@@ -74,6 +78,10 @@ set_target_properties(version PROPERTIES
 target_compile_definitions(version PRIVATE
     WIN32_LEAN_AND_MEAN
     _CRT_SECURE_NO_WARNINGS
+)
+
+target_compile_options(version PRIVATE
+    $<$<CXX_COMPILER_ID:MSVC>:/W4>
 )
 
 # === Loader EXE (wow_loader.exe) — works with any Wow.exe ===
