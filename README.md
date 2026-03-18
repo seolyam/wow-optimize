@@ -30,7 +30,7 @@ Used wow_optimize or LuaBoost? [**Leave a review!**](https://github.com/suprepup
 | 8 | **CreateFile Hints** | Sequential scan flags for MPQ (OS prefetch optimization) |
 | 9 | **CloseHandle Hook** | Cache invalidation on file close (prevents stale data) |
 | 10 | **Timer Resolution** | 1ms system timer via NtSetTimerResolution |
-| 11 | **Thread Priority** | Main thread priority ABOVE_NORMAL |
+| 11 | **Thread Priority** | Main thread priority HIGHEST |
 | 12 | **Working Set** | Locks 256MB–2GB in RAM (prevents page-outs) |
 | 13 | **Process Priority** | Above Normal + disabled priority boost |
 | 14 | **FPS Cap Removal** | Raises hardcoded 200 FPS limit |
@@ -375,6 +375,7 @@ wow-optimize/
 │   ├── ui_cache.h               # UI cache interface
 │   ├── api_cache.cpp            # GetSpellInfo permanent cache
 │   ├── api_cache.h              # API cache interface
+│   ├── memory_utils.h           # Shared memory validation helpers
 │   ├── wow_loader.cpp           # Universal auto-loader executable
 │   ├── version_proxy.cpp        # Auto-loader (version.dll proxy)
 │   ├── version_exports.def      # Export definitions for version.dll
