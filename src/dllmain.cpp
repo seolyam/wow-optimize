@@ -37,7 +37,8 @@ struct LogEntry {
 
 static LogEntry g_logRing[LOG_RING_SIZE] = {};
 static volatile LONG g_logWritePos = 0;
-static LONG g_logReadPos = 0;
+static volatile LONG g_logReadPos = 0;
+static volatile LONG g_logDropped = 0;
 static HANDLE g_logEvent = NULL;
 static HANDLE g_logThread = NULL;
 static volatile bool g_logShutdown = false;
@@ -84,6 +85,11 @@ static void LogClose() {
         CloseHandle(g_logThread);
         g_logThread = NULL;
     }
+    LONG dropped = g_logDropped;
+    if (dropped > 0 && g_log) {
+        fprintf(g_log, "[LOG] %ld log entries were dropped (ring buffer full)\n", dropped);
+        fflush(g_log);
+    }
     if (g_logEvent) { CloseHandle(g_logEvent); g_logEvent = NULL; }
     if (g_log) { fclose(g_log); g_log = nullptr; }
 }
@@ -94,12 +100,17 @@ extern "C" void Log(const char* fmt, ...) {
     LONG idx = InterlockedIncrement(&g_logWritePos) - 1;
     int slot = idx & LOG_RING_MASK;
 
-    if (g_logRing[slot].ready) return;
+    if (g_logRing[slot].ready) {
+        InterlockedIncrement(&g_logDropped);
+        return;
+    }
 
     SYSTEMTIME st;
     GetLocalTime(&st);
     int offset = _snprintf(g_logRing[slot].text, 32, "[%02d:%02d:%02d.%03d] ",
         st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
+    if (offset < 0) offset = 0;
+    if (offset > 31) offset = 31;
 
     va_list args;
     va_start(args, fmt);
