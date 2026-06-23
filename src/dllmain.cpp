@@ -165,6 +165,7 @@ static void StopFreezeWatchdog() {
 #include "combatlog_buffer.h"
 #include "addon_dispatcher.h"
 #include "mpq_prefetch.h"
+#include "mpq_decompress_mt.h"
 #include "obj_vis_cache.h"
 #include "nameplate_batch.h"
 #include "addon_preload.h"
@@ -5804,6 +5805,11 @@ static DWORD WINAPI MainThread(LPVOID param) {
 
     Log("--- Network GUID Fast Path ---");
     InstallNetworkGuidSSE2Hooks();
+
+    Log("--- MPQ Deflate SSE2 Fast Path ---");
+    bool mpqDeflateOk = InstallMpqDeflateSSE2();
+    CrashDumper::RegisterFeature("MPQDeflateSSE2");
+    CrashDumper::FeatureSetActive("MPQDeflateSSE2", mpqDeflateOk);
 
     Log("--- Matrix SSE2 Fast Path ---");
     InstallMatrixCopySSE2();
