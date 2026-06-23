@@ -118,13 +118,13 @@
 // MultiByteToWideChar / WideCharToMultiByte SSE2 ASCII fast path
 #define TEST_DISABLE_MBWC               0
 
-// CRT strlen/strcmp/memcmp/memcpy/memset SSE2 fast paths
-// DISABLED: re-enabled in 3.11.0-session but caused instant ACCESS_VIOLATION
-// at 0x15401A98 on game start (corrupted return address from SSE2 strncpy
-// replacement at sub_76ED20; the last 5 hook calls before the crash were all
-// StrcpySSE2 from asset resolver paths). Reverting to original CRT until the
-// SSE2 strncpy hook can be fixed and validated in-game.
-#define TEST_DISABLE_CRT_MEM_FASTPATHS  1
+// CRT strlen/strcmp/memcmp/memcpy/memset SSE2 fast paths.
+// RE-ENABLED (2026-06-23): the original crash at 0x15401A98 was caused by
+// the now-fixed SSE2 strncpy hook (sub_76ED20 — see strcat_fast.cpp rewrite).
+// CRT hooks themselves are safe (page-boundary-checked aligned loads, SEH-
+// guarded, recursion-guarded for mimalloc re-entrancy). Set to 1 to revert
+// for individual bisection of any CRT-related artifact.
+#define TEST_DISABLE_CRT_MEM_FASTPATHS  0
 
 // Object visibility cache - hooks sub_4D4BB0 to cache GUID->lookup results
 // Stale object pointers corrupt hash table state → infinite probe loop
