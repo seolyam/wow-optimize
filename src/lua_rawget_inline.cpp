@@ -84,19 +84,20 @@ static int __cdecl Hooked_RawGet(uintptr_t L, int idx) {
                         *(uint64_t*)(key + 0) = *(uint64_t*)(val + 0);
                         *(int*)(key + 8) = *(int*)(val + 8);
                         
-                        // Handle taint
-                        uint32_t taint = *(uint32_t*)TAINT_CELL;
-                        if (*(int*)(val + 8) == 0) { // LUA_TNIL
-                            *(uint32_t*)(key + 12) = taint;
-                        } else {
+                        // Handle taint matching the engine exactly (returns taint value)
+                        int result = *(int*)(val + 12);
+                        if (result) {
                             if (*(uint32_t*)0x00D413A0 && !*(uint32_t*)0x00D413A4) {
-                                *(uint32_t*)TAINT_CELL = *(uint32_t*)(val + 12);
+                                *(uint32_t*)TAINT_CELL = result;
                             }
-                            *(uint32_t*)(key + 12) = *(uint32_t*)(val + 12);
+                            *(uint32_t*)(key + 12) = result;
+                        } else {
+                            result = *(uint32_t*)TAINT_CELL;
+                            *(uint32_t*)(key + 12) = result;
                         }
                         
                         ++g_rawgetFast;
-                        return 1;
+                        return result;
                     }
                 }
             }

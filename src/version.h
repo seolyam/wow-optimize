@@ -261,6 +261,11 @@
 #define TEST_DISABLE_EVENT_COALESCER       1
 #define TEST_DISABLE_VEC_NORMALIZE_SSE2    1
 #define TEST_DISABLE_LUA_VM_PHASE3         1
+#define TEST_DISABLE_RAWGET_INLINE         0
+#define TEST_DISABLE_RAWGETI_INLINE        0
+#define TEST_DISABLE_GETSTR_INLINE         0
+#define TEST_DISABLE_LUA_STACK_FAST        0
+#define TEST_DISABLE_LUA_NUMCONV_FAST      0
 
 // ================================================================
 // Wine detection - ntdll exports wine_get_version only under Wine.
