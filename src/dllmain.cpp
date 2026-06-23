@@ -5610,6 +5610,7 @@ static DWORD WINAPI MainThread(LPVOID param) {
     InstallCrashFix_87307D();
     InstallCrashFix_7668D2();
     InstallCrashFix_EvictManagedResources();
+    InstallCrashFix_FatalCondition();
     CrashDumper::RegisterFeature("LuaVMCache");
     CrashDumper::RegisterFeature("LuaGetTableCache");
     CrashDumper::RegisterFeature("SavedVarsAsync");
