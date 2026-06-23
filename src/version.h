@@ -348,9 +348,10 @@
 #define TEST_DISABLE_MPQ_DECOMPRESS_MT  0   // SSE2-inline sub_42BE30 (MPQ type 32 deflate) replacement
 #define TEST_DISABLE_ANIM_MT            1   // 2 workers, M2 bone path never wired
 #define TEST_DISABLE_FRAME_OBJ_CACHE    0   // frame-scoped FrameScript_GetObject cache (0x4A81B0)
-#define TEST_DISABLE_FRAME_EVENT_DEDUP  0   // per-frame event dedup (FrameScript_SignalEvent 0x81AC90)
-#define TEST_DISABLE_PRECALL_CACHE      0   // per-call-site luaD_precall inline cache (0x856550)
-#define TEST_DISABLE_BYTECODE_OPT       0   // post-parse bytecode optimizer (luaY_parser 0x861AD0)
+#define TEST_DISABLE_FRAME_EVENT_DEDUP  1   // per-frame event dedup (FrameScript_SignalEvent 0x81AC90) — CRASH: black screen
+#define TEST_DISABLE_TABLE_FAST         1   // luaV_gettable + luaV_settable fast paths (0x857250, 0x8573C0) — CRASH: black screen + 0x4C5E7B
+#define TEST_DISABLE_PRECALL_CACHE      1   // per-call-site luaD_precall inline cache (0x856550) — CRASH: black screen + 0x4C5E7B
+#define TEST_DISABLE_BYTECODE_OPT       1   // post-parse bytecode optimizer (luaY_parser 0x861AD0) — CRASH: black screen + 0x4C5E7B
 
 // Heap Compactor - proactive VA defragmentation
 // Monitors LargestFreeBlock every 5 seconds, triggers HeapCompact when < 8MB

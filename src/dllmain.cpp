@@ -5994,9 +5994,13 @@ static DWORD WINAPI MainThread(LPVOID param) {
     InstallLuaNewKeySafety();
 
     Log("--- Lua Table Access Fast Paths (gettable + settable) ---");
+#if !TEST_DISABLE_TABLE_FAST
     bool tableFastOk = InstallLuaTableFast();
     CrashDumper::RegisterFeature("LuaTableFast");
     CrashDumper::FeatureSetActive("LuaTableFast", tableFastOk);
+#else
+    Log("[LuaTableFast] DISABLED via TEST_DISABLE_TABLE_FAST");
+#endif
 
     Log("--- Lua Precall Inline Cache ---");
     bool precallOk = InstallLuaPrecallCache();

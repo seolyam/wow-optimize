@@ -328,6 +328,10 @@ static int __cdecl Hooked_luaV_settable(uint32_t* L,
 // ================================================================
 bool InstallLuaTableFast()
 {
+#if TEST_DISABLE_TABLE_FAST
+    Log("[LuaTableFast] DISABLED via TEST_DISABLE_TABLE_FAST");
+    return false;
+#else
     bool installedAny = false;
 
     // --- luaV_gettable at 0x857250 ---
@@ -369,4 +373,5 @@ bool InstallLuaTableFast()
     }
 
     return installedAny;
+#endif
 }

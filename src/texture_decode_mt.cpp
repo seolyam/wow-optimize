@@ -200,7 +200,8 @@ bool InstallTextureDecodeMT()
     // Hook BLP decompress
     void* target = (void*)0x006AFFD0;
     unsigned char* p = (unsigned char*)target;
-    if (p[0] != 0x56) {  // push esi (__thiscall prologue on MSVC)
+    // Verify prologue: push ebp (standard), push esi (__thiscall saves this)
+    if (p[0] != 0x55 && p[0] != 0x56) {
         Log("[TextureDecodeMT] BAD PROLOGUE at 0x%08X (got %02X)",
             (uintptr_t)target, p[0]);
         return false;

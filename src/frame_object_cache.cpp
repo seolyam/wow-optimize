@@ -153,10 +153,8 @@ bool InstallFrameObjectCache()
 {
     uint8_t* target = (uint8_t*)0x004A81B0;
 
-    // Verify prologue: sub_4A81B0 starts with:
-    //   push esi
-    //   mov  esi, ecx   (or similar — verify first 2 bytes)
-    if (target[0] != 0x56) {  // push esi
+    // Verify prologue: push ebp or push esi (both are valid)
+    if (target[0] != 0x55 && target[0] != 0x56) {
         Log("[FrameObjCache] BAD PROLOGUE at 0x004A81B0 (expected 56, got %02X)",
             target[0]);
         return false;
