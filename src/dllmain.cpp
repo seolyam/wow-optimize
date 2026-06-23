@@ -6040,9 +6040,13 @@ static DWORD WINAPI MainThread(LPVOID param) {
 #endif
 
     Log("--- Lua VM Phase3 Optimizations ---");
+#if !TEST_DISABLE_LUA_VM_PHASE3
     bool vmPhase3Ok = LuaVMPhase3::Init();
     CrashDumper::RegisterFeature("LuaVMPhase3");
     CrashDumper::FeatureSetActive("LuaVMPhase3", vmPhase3Ok);
+#else
+    Log("[LuaVMPhase3] DISABLED via TEST_DISABLE_LUA_VM_PHASE3");
+#endif
 
     Log("--- Hardware Cursor ---");
     bool cursorOk = InstallHardwareCursorHooks();
