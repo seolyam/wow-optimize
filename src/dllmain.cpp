@@ -208,6 +208,7 @@ static void StopFreezeWatchdog() {
 #include "cdatastore_batch.h"
 #include "crt_memcpy_fast.h"
 #include "frame_script_dispatch.h"
+#include "frame_object_cache.h"
 #include "strcat_fast.h"
 #include "script_handler_cache.h"
 #include "dbc_lookup_cache.h"
@@ -992,6 +993,7 @@ static void WINAPI hooked_Sleep(DWORD ms) {
         OnFrameRenderHooks(g_mainThreadId);
         OnFrameLogicHooks(g_mainThreadId);
         OnFrameAsyncHooks(g_mainThreadId);
+        FrameObjectCache_OnFrame();
 
         PreciseSleep((double)ms);
         return;
@@ -5860,6 +5862,15 @@ static DWORD WINAPI MainThread(LPVOID param) {
     CrashDumper::RegisterFeature("LayoutAccessorFast");
 #else
     Log("[UIAccessorFast] DISABLED via TEST_DISABLE_UI_ACCESSOR_FAST");
+#endif
+
+    Log("--- Frame Object Cache (FrameScript_GetObject) ---");
+#if !TEST_DISABLE_FRAME_OBJ_CACHE
+    bool frameObjCacheOk = InstallFrameObjectCache();
+    CrashDumper::RegisterFeature("FrameObjCache");
+    CrashDumper::FeatureSetActive("FrameObjCache", frameObjCacheOk);
+#else
+    Log("[FrameObjCache] DISABLED via TEST_DISABLE_FRAME_OBJ_CACHE");
 #endif
 
     Log("--- Font Metrics Fast Paths ---");
