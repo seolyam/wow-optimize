@@ -1200,28 +1200,84 @@ static int __cdecl Hooked_MathModf(lua_State* L) {
 static lua_CFunction_t orig_math_max = nullptr;
 
 static int __cdecl Hooked_MathMax(lua_State* L) {
-    int n = lua_gettop_(L);
-    if (n == 2 && lua_type_(L, 1) == LUA_TNUMBER && lua_type_(L, 2) == LUA_TNUMBER) {
-        double a = lua_tonumber_(L, 1);
-        double b = lua_tonumber_(L, 2);
-        lua_pushnumber_(L, a > b ? a : b);
-        g_mathHits++;
-        return 1;
-    }
+    int nargs = lua_gettop_(L);
+    if (nargs < 1) return orig_math_max(L);
+
+    __try {
+        RawTValue* base = GetStackBaseFast(L);
+        RawTValue* top = GetStackTopFast(L);
+        if (base && top && top >= base + nargs) {
+            double max_val = -1e99;
+            uint32_t max_taint = 0;
+            bool valid = true;
+
+            for (int i = 0; i < nargs; i++) {
+                RawTValue* arg = base + i;
+                if (arg->tt != LUA_TNUMBER) {
+                    valid = false;
+                    break;
+                }
+                double val = ReadRawNumber(arg);
+                if (i == 0 || val > max_val) {
+                    max_val = val;
+                    max_taint = arg->taint;
+                }
+            }
+
+            if (valid) {
+                RawTValue* dst = top;
+                dst->value.n = max_val;
+                dst->tt = LUA_TNUMBER;
+                dst->taint = max_taint;
+                SetStackTopFast(L, dst + 1);
+                g_mathHits++;
+                return 1;
+            }
+        }
+    } __except(EXCEPTION_EXECUTE_HANDLER) {}
+
     return orig_math_max(L);
 }
 
 static lua_CFunction_t orig_math_min = nullptr;
 
 static int __cdecl Hooked_MathMin(lua_State* L) {
-    int n = lua_gettop_(L);
-    if (n == 2 && lua_type_(L, 1) == LUA_TNUMBER && lua_type_(L, 2) == LUA_TNUMBER) {
-        double a = lua_tonumber_(L, 1);
-        double b = lua_tonumber_(L, 2);
-        lua_pushnumber_(L, a < b ? a : b);
-        g_mathHits++;
-        return 1;
-    }
+    int nargs = lua_gettop_(L);
+    if (nargs < 1) return orig_math_min(L);
+
+    __try {
+        RawTValue* base = GetStackBaseFast(L);
+        RawTValue* top = GetStackTopFast(L);
+        if (base && top && top >= base + nargs) {
+            double min_val = 1e99;
+            uint32_t min_taint = 0;
+            bool valid = true;
+
+            for (int i = 0; i < nargs; i++) {
+                RawTValue* arg = base + i;
+                if (arg->tt != LUA_TNUMBER) {
+                    valid = false;
+                    break;
+                }
+                double val = ReadRawNumber(arg);
+                if (i == 0 || val < min_val) {
+                    min_val = val;
+                    min_taint = arg->taint;
+                }
+            }
+
+            if (valid) {
+                RawTValue* dst = top;
+                dst->value.n = min_val;
+                dst->tt = LUA_TNUMBER;
+                dst->taint = min_taint;
+                SetStackTopFast(L, dst + 1);
+                g_mathHits++;
+                return 1;
+            }
+        }
+    } __except(EXCEPTION_EXECUTE_HANDLER) {}
+
     return orig_math_min(L);
 }
 
