@@ -4,13 +4,18 @@
 // Crash: ACCESS_VIOLATION at 0x0087307D reading 0x00000030
 //
 // Root cause: sub_873060 accesses dword_D43024 + a1*4 + 0x2C
-// without checking if dword_D43024 is NULL. During early render
-// init, the flag dword_D43020 is TRUE (device flagged as ready)
-// but dword_D43024 hasn't been set yet (race condition).
+// without checking if dword_D43024 is NULL. The flag dword_D43020
+// is TRUE but dword_D43024 hasn't been set yet (race condition
+// during early render init).
 //
-// Fix: Hook the function and add a NULL guard. If dword_D43024
-// is NULL, the function returns immediately (render state setup
-// skipped — safe since the device isn't ready yet anyway).
+// Fix v2: When dword_D43024 is NULL, skip the ENTIRE function
+// (not just the dereference). This prevents partial render state
+// setup that leaves the pipeline in a corrupted state, causing
+// secondary crashes at 0x7668D2 (string processing with bad this*).
+//
+// The dword_D43024 pointer is set by sub_872F90 when the render
+// device is fully initialized. Until then, sub_873060 has nothing
+// useful to do.
 // ================================================================
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -27,6 +32,7 @@ extern "C" void Log(const char* fmt, ...);
 // Global pointers that sub_873060 reads
 static uint32_t* const D43020 = (uint32_t*)0x00D43020; // device-ready flag
 static uint32_t* const D43024 = (uint32_t*)0x00D43024; // device state pointer
+static uint32_t* const C5DF88 = (uint32_t*)0x00C5DF88; // global render device
 
 // Original function
 typedef int (__cdecl *Sub873060_t)(int a1, int a2);
@@ -34,11 +40,12 @@ static Sub873060_t g_orig873060 = nullptr;
 
 static int __cdecl Hooked_873060(int a1, int a2)
 {
-    // NULL guard: if dword_D43024 is not initialized yet,
-    // skip the render state setup entirely. The device isn't
-    // ready, so there's nothing to configure.
-    if (!*D43024) {
-        return 0; // return value doesn't matter — callers ignore it
+    // If the device state pointer hasn't been initialized yet
+    // (sub_872F90 hasn't run), the function has nothing to configure.
+    // Return 1 (original's success code), not 0, to avoid triggering
+    // error paths in callers.
+    if (!*D43024 || !*C5DF88) {
+        return 1;  // success — nothing to do
     }
 
     return g_orig873060(a1, a2);
@@ -56,8 +63,6 @@ bool InstallCrashFix_87307D()
         return false;
     }
 
-    // Use direct MH_CreateHook (not WO_EnableHook) since this must
-    // be active IMMEDIATELY — no batching, no queue delay.
     if (MH_CreateHook(target, (void*)Hooked_873060, (void**)&g_orig873060) != MH_OK) {
         Log("[CrashFix87307D] MH_CreateHook FAILED");
         return false;
@@ -67,6 +72,7 @@ bool InstallCrashFix_87307D()
         return false;
     }
 
-    Log("[CrashFix87307D] ACTIVE — NULL guard on dword_D43024 at sub_873060");
+    Log("[CrashFix87307D] ACTIVE v2 — guards dword_D43024 + dword_C5DF88 at sub_873060");
     return true;
 }
+
