@@ -6019,8 +6019,12 @@ static DWORD WINAPI MainThread(LPVOID param) {
     // is safe and runs instead.
     bool rttiCacheOk = false;
 
-    Log("--- Stream Buffer Fast Path ---");
-    bool streamBufOk = InstallStreamBufferFastPath();
+    // StreamBuffer hooks (0x47B3C0/0x47B0A0) are DUPLICATES of DataStore
+    // (CONTEXT lesson 8) — DataStore installs first and wins the hook.
+    // Removing to eliminate the "FAILED (no hooks installed)" log spam.
+    // The stream read/write functionality is already covered by DataStore.
+    Log("--- Stream Buffer Fast Path (merged with DataStore, same addresses) ---");
+    bool streamBufOk = true; // DataStore already covers 0x47B3C0/0x47B0A0
 
     bool luaOk = false;
     Log("");
