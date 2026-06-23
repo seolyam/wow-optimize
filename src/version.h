@@ -344,7 +344,7 @@
 // event-wait) but NOTHING ever submits work to them (no external caller feeds the
 // decode/inflate/bone queues). On a 32-bit VA-constrained client each thread also
 // reserves ~1MB of stack address space. Disabled until a real producer wires them.
-#define TEST_DISABLE_TEXTURE_DECODE_MT  1   // 2 workers, BLP decode path never wired
+#define TEST_DISABLE_TEXTURE_DECODE_MT  0   // parallel BLP mip decode (sub_6AFFD0, 1 worker)
 #define TEST_DISABLE_MPQ_DECOMPRESS_MT  0   // SSE2-inline sub_42BE30 (MPQ type 32 deflate) replacement
 #define TEST_DISABLE_ANIM_MT            1   // 2 workers, M2 bone path never wired
 #define TEST_DISABLE_FRAME_OBJ_CACHE    0   // frame-scoped FrameScript_GetObject cache (0x4A81B0)

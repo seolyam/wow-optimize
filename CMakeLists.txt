@@ -59,6 +59,8 @@ add_library(wow_optimize SHARED
     src/mpq_prefetch.h
     src/mpq_decompress_mt.cpp
     src/mpq_decompress_mt.h
+    src/texture_decode_mt.cpp
+    src/texture_decode_mt.h
     src/obj_vis_cache.cpp
     src/obj_vis_cache.h
     src/nameplate_batch.cpp

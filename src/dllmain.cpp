@@ -168,6 +168,7 @@ static void StopFreezeWatchdog() {
 #include "addon_dispatcher.h"
 #include "mpq_prefetch.h"
 #include "mpq_decompress_mt.h"
+#include "texture_decode_mt.h"
 #include "obj_vis_cache.h"
 #include "nameplate_batch.h"
 #include "addon_preload.h"
@@ -5815,6 +5816,11 @@ static DWORD WINAPI MainThread(LPVOID param) {
     bool mpqDeflateOk = InstallMpqDeflateSSE2();
     CrashDumper::RegisterFeature("MPQDeflateSSE2");
     CrashDumper::FeatureSetActive("MPQDeflateSSE2", mpqDeflateOk);
+
+    Log("--- Parallel BLP Texture Decode ---");
+    bool texDecMtOk = InstallTextureDecodeMT();
+    CrashDumper::RegisterFeature("TextureDecodeMT");
+    CrashDumper::FeatureSetActive("TextureDecodeMT", texDecMtOk);
 
     Log("--- Matrix SSE2 Fast Path ---");
     InstallMatrixCopySSE2();
