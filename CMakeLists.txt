@@ -175,6 +175,8 @@ add_library(wow_optimize SHARED
     src/lua_getstr_inline.h
     src/lua_rawget_inline.h
     src/lua_toboolean_inline.h
+    src/lua_table_fast.cpp
+    src/lua_table_fast.h
     src/lua_gettable_safety.cpp
     src/lua_gettable_safety.h
     src/lua_newkey_safety.cpp

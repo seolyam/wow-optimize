@@ -55,6 +55,7 @@
 #include "lua_rawgeti_inline.h"
 #include "lua_rawget_inline.h"
 #include "lua_toboolean_inline.h"
+#include "lua_table_fast.h"
 #include "strtod_fast.h"
 #include "lua_objlen_inline.h"
 #include "hooks_memory.h"
@@ -5964,6 +5965,11 @@ static DWORD WINAPI MainThread(LPVOID param) {
 
     Log("--- luaH_newkey Safety Patch (0x85CB43 crash fix) ---");
     InstallLuaNewKeySafety();
+
+    Log("--- Lua Table Access Fast Paths (gettable + settable) ---");
+    bool tableFastOk = InstallLuaTableFast();
+    CrashDumper::RegisterFeature("LuaTableFast");
+    CrashDumper::FeatureSetActive("LuaTableFast", tableFastOk);
 
     Log("--- Lua VM Engine (Direct-Threaded Interpreter) ---");
     bool vmEngineOk = InstallLuaVMEngine();
