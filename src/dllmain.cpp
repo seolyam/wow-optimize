@@ -49,6 +49,7 @@
 #include "lua_internals.h"
 #include "lua_vm_cache.h"
 #include "crash_dumper.h"
+#include "crashfix_87307d.h"
 #include "memory_pressure_governor.h"
 #include "sampling_profiler.h"
 #include "lua_getstr_inline.h"
@@ -5593,6 +5594,10 @@ static DWORD WINAPI MainThread(LPVOID param) {
 #if !TEST_DISABLE_LUAS_NEWLSTR_SSE2
     LuaSNewlstr::Init();
 #endif
+    // CRITICAL: Install this BEFORE any hooks or init that might trigger
+    // render code. sub_873060 dereferences dword_D43024 without NULL check
+    // during early init, causing ERROR #132 at 0x87307D.
+    InstallCrashFix_87307D();
     CrashDumper::RegisterFeature("LuaVMCache");
     CrashDumper::RegisterFeature("LuaGetTableCache");
     CrashDumper::RegisterFeature("SavedVarsAsync");
@@ -6013,9 +6018,13 @@ static DWORD WINAPI MainThread(LPVOID param) {
     CrashDumper::FeatureSetActive("BytecodeOpt", bytecodeOptOk);
 
     Log("--- Lua VM Engine (Direct-Threaded Interpreter) ---");
+#if !TEST_DISABLE_LUA_VM_OPT
     bool vmEngineOk = InstallLuaVMEngine();
     CrashDumper::RegisterFeature("LuaVMEngine");
     CrashDumper::FeatureSetActive("LuaVMEngine", vmEngineOk);
+#else
+    Log("[VMEngine] DISABLED via TEST_DISABLE_LUA_VM_OPT");
+#endif
 
     Log("--- Lua VM Phase3 Optimizations ---");
     bool vmPhase3Ok = LuaVMPhase3::Init();
