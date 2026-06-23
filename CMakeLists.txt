@@ -183,6 +183,8 @@ add_library(wow_optimize SHARED
     src/lua_table_fast.h
     src/lua_precall_cache.cpp
     src/lua_precall_cache.h
+    src/lua_bytecode_opt.cpp
+    src/lua_bytecode_opt.h
     src/lua_gettable_safety.cpp
     src/lua_gettable_safety.h
     src/lua_newkey_safety.cpp

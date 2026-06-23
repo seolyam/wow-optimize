@@ -57,6 +57,7 @@
 #include "lua_toboolean_inline.h"
 #include "lua_table_fast.h"
 #include "lua_precall_cache.h"
+#include "lua_bytecode_opt.h"
 #include "strtod_fast.h"
 #include "lua_objlen_inline.h"
 #include "hooks_memory.h"
@@ -5994,6 +5995,11 @@ static DWORD WINAPI MainThread(LPVOID param) {
     bool precallOk = InstallLuaPrecallCache();
     CrashDumper::RegisterFeature("LuaPrecallCache");
     CrashDumper::FeatureSetActive("LuaPrecallCache", precallOk);
+
+    Log("--- Lua Bytecode Optimizer ---");
+    bool bytecodeOptOk = InstallLuaBytecodeOpt();
+    CrashDumper::RegisterFeature("BytecodeOpt");
+    CrashDumper::FeatureSetActive("BytecodeOpt", bytecodeOptOk);
 
     Log("--- Lua VM Engine (Direct-Threaded Interpreter) ---");
     bool vmEngineOk = InstallLuaVMEngine();
