@@ -1,4 +1,3 @@
-
 #define WOW_OPTIMIZE_VERSION_MAJOR  3
 #define WOW_OPTIMIZE_VERSION_MINOR  11
 #define WOW_OPTIMIZE_VERSION_PATCH  0
@@ -53,7 +52,7 @@
 // TEMPORARILY DISABLED: silent exit within seconds of launch. The mi_malloc
 // pointers returned by hooked_HeapAlloc are not valid process-heap blocks,
 // and Win32 APIs that internally HeapValidate/HeapWalk/HeapSize on them
-// detect corruption → CRT abort() → silent exit. Needs a redesign: either
+// detect corruption -> CRT abort() -> silent exit. Needs a redesign: either
 // use a private mimalloc heap that masquerades as the process heap, or
 // only redirect allocations above a size threshold where win32 internals
 // don't track pointers.
@@ -109,7 +108,7 @@
 // 4-way set-associative design
 #define TEST_DISABLE_GETPROCADDRESS     0
 
-// GetModuleFileNameA/W cache - conflicts with OBS hook chain → crash + exit error
+// GetModuleFileNameA/W cache - conflicts with OBS hook chain -> crash + exit error
 #define TEST_DISABLE_MODULEFILENAME     1
 
 // GetEnvironmentVariableA cache
@@ -120,14 +119,13 @@
 
 // CRT strlen/strcmp/memcmp/memcpy/memset SSE2 fast paths.
 // RE-ENABLED (2026-06-23): the original crash at 0x15401A98 was caused by
-// the now-fixed SSE2 strncpy hook (sub_76ED20 — see strcat_fast.cpp rewrite).
-// CRT hooks themselves are safe (page-boundary-checked aligned loads, SEH-
-// guarded, recursion-guarded for mimalloc re-entrancy). Set to 1 to revert
-// for individual bisection of any CRT-related artifact.
+// the now-fixed SSE2 strncpy hook (sub_76ED20). CRT hooks themselves are
+// safe (page-boundary-checked aligned loads, SEH-guarded, recursion-guarded
+// for mimalloc re-entrancy). Set to 1 to revert for bisection.
 #define TEST_DISABLE_CRT_MEM_FASTPATHS  0
 
 // Object visibility cache - hooks sub_4D4BB0 to cache GUID->lookup results
-// Stale object pointers corrupt hash table state → infinite probe loop
+// Stale object pointers corrupt hash table state -> infinite probe loop
 // Cannot safely cache: WoW mutates object table within-frame, no synchronization point
 #define TEST_DISABLE_OBJ_VIS_CACHE      1
 
@@ -163,11 +161,11 @@
 // Total: ~4179 xrefs across network packet processing hot paths
 #define TEST_DISABLE_DATASTORE_FASTPATH 0
 
-// String & Memory Ops Fast Path (sub_76E780/76F420)
-// DISABLED: SSE2 strnicmp hook causes subtle result corruption leading to crash at 0x87307D
-// Likely bug in scalar fallback after SSE2 chunk processing
-// Keep disabled until rewritten with more careful null-terminator handling
-#define TEST_DISABLE_STRING_OPS_FAST 1
+// String & Memory Ops Fast Path -- Jenkins lookup3 hash at sub_76F420 only.
+// RE-ENABLED (2026-06-23): the strnicmp hook that caused 0x87307D was already
+// removed (it was a duplicate of fast_strncmp.cpp). Only Jenkins hash remains --
+// a pure mathematical function, safe to enable. Set to 1 for bisection.
+#define TEST_DISABLE_STRING_OPS_FAST 0
 
 // Crash dump generator (minidump on exception)
 #define TEST_DISABLE_CRASH_DUMPER       0
@@ -203,11 +201,11 @@
 // CRT strstr SSE2 replacement - Boyer-Moore-Horspool, algorithmic
 #define TEST_DISABLE_STRSTR_SSE2         0
 
-// CRT memchr + strchr SSE2 - 16-byte SIMD byte scan
-// DISABLED: re-enabled in 3.11.0-session alongside CRT_MEM_FASTPATHS but
-// reverted due to instant crash at game start (see CRT_MEM_FASTPATHS note).
-// Same page-boundary bug class as CRT_MEM_FASTPATHS.
-#define TEST_DISABLE_CRT_CHAR_SSE2       1
+// CRT memchr + strchr SSE2 - 16-byte SIMD byte scan.
+// RE-ENABLED (2026-06-23): same root cause as CRT_MEM_FASTPATHS (StrcpySSE2
+// heap corruption). Hooks are page-safe aligned loads within 4KB pages,
+// SEH-guarded. Set to 1 for individual bisection.
+#define TEST_DISABLE_CRT_CHAR_SSE2       0
 
 // SSE2 4x4 matrix multiply (sub_4C1F00, result = A*B). IDA-verified row-major
 // convention identical to the scalar original; pointer-validated + SEH-guarded.
@@ -261,7 +259,7 @@
 #define TEST_DISABLE_FRUSTUM_CULL        0
 
 // SSE2 Ray-Triangle Intersection (sub_9836B0 / sub_983490).
-// Vectorized Möller-Trumbore intersection using SSE2 cross/dot products.
+// Vectorized Moller-Trumbore intersection using SSE2 cross/dot products.
 // Set to 1 to revert to original FPU scalar implementation.
 #define TEST_DISABLE_RAY_TRIANGLE_SSE2   0
 
@@ -271,15 +269,15 @@
 #define TEST_DISABLE_HOOK_BATCHING       0
 
 // Addon Lua-file prefetch (reads ~6000 addon files during loading to warm the OS
-// cache). Enabled for testing — warms OS page cache for faster addon loading.
+// cache). Enabled for testing -- warms OS page cache for faster addon loading.
 // On multi-client setups with shared disk, set to 1 to avoid I/O contention.
 #define TEST_DISABLE_LUA_PRECOMPILE      0
 
 // CQuaternion::Normalize SSE2 (sub_979110). DISABLED: the SSE2 horizontal
 // reduction has a verified lane-splat bug (lanes 0/1 stuck at 2*(x^2+y^2)
-// → x,y mis-normalized), and the missing mag^2>2^-22 guard produces
-// rsqrt(0)=Inf → NaN on degenerate bone quats. NaN quats poison the camera
-// transform → instant first-person zoom on camera movement.
+// -> x,y mis-normalized), and the missing mag^2>2^-22 guard produces
+// rsqrt(0)=Inf -> NaN on degenerate bone quats. NaN quats poison the camera
+// transform -> instant first-person zoom on camera movement.
 #define TEST_DISABLE_QUAT_NORMALIZE      1
 
 // Addon file RAM-disk - interferes with WoW file I/O
@@ -365,7 +363,7 @@
 
 // SSE2 Strcpy Replacement - sub_76ED20 (890 xrefs, bounded strncpy).
 // IDA-verified rewrite (2026-06-23): byte-exact to the original __stdcall
-// sub_76ED20. No pre-scan strlen (the old heap-corruption root cause — reading
+// sub_76ED20. No pre-scan strlen (the old heap-corruption root cause -- reading
 // past short strings into adjacent allocations). Copied body is pure byte-by-
 // byte, matching the original's offset-based load (mov cl,[edx+eax]) exactly.
 // Page-safe: no unaligned 16-byte loads crossing 4KB boundaries. SEH-guarded
@@ -409,9 +407,9 @@
 // shadow/reflection frustum, throttling on-screen emitters too.
 #define TEST_DISABLE_PARTICLE_THROTTLE  1
 
-// Inline Lua stack push/type-query fast paths — 8 hooks (lua_pushnil,
+// Inline Lua stack push/type-query fast paths -- 8 hooks (lua_pushnil,
 // lua_pushinteger, lua_pushboolean, lua_pushlightuserdata, lua_type,
-// lua_isfunction, lua_isstring, lua_tothread). Each ≤45 bytes in the
+// lua_isfunction, lua_isstring, lua_tothread). Each <=45 bytes in the
 // engine; inlined to eliminate call overhead and index2adr for plain
 // stack indices. IDA-verified. Set to 1 to disable all 8.
 #define TEST_DISABLE_LUA_STACK_FAST  0
@@ -436,14 +434,14 @@
 // ~5M times/session (combat log, bars, timers) -- elides the call overhead.
 #define TEST_DISABLE_PUSHNUMBER_FAST    0
 
-// luaH_newkey (sub_85CAB0) SEH guard — survives the 0x85CB43 ACCESS_VIOLATION
+// luaH_newkey (sub_85CAB0) SEH guard -- survives the 0x85CB43 ACCESS_VIOLATION
 // that fires when the engine walks a desynced table hash chain on login/exit.
 #define TEST_DISABLE_LUA_NEWKEY_SAFETY  0
 
-// Sampling Profiler — background thread samples main-thread EIP every ~1ms
+// Sampling Profiler -- background thread samples main-thread EIP every ~1ms
 // via SuspendThread/GetThreadContext/ResumeThread, buckets by nearest known
 // function, dumps top-50 hot functions on shutdown. Read-only, no WoW hooks.
-// Fixes the xrefs≠runtime-frequency blind spot. Set to 1 to disable.
+// Fixes the xrefs!=runtime-frequency blind spot. Set to 1 to disable.
 #define TEST_DISABLE_SAMPLING_PROFILER  0
 
 // Fast UIFrame accessor hooks (IsShown at 0x48C610, IsVisible at 0x48C5B0, GetAlpha at 0x48C4C0, GetScale at 0x49F7D0).
@@ -457,12 +455,12 @@
 #define TEST_DISABLE_FONT_METRICS_FAST 0
 
 // ================================================================
-// NEW COLOSSAL HOOKS (commit 670012c) — IDA-verified + gated
+// NEW COLOSSAL HOOKS (commit 670012c) -- IDA-verified + gated
 // ================================================================
 //
 // SIMD geometry hooks (hooks_simd.cpp):
 //  Vec3Cross 0x5FEC70, IsSphereVisible 0x983D20, FromAngleAxis 0x982400,
-//  QuatSlerp 0x982460. IsSphereVisible + FromAngleAxis had __fastcall→__thiscall
+//  QuatSlerp 0x982460. IsSphereVisible + FromAngleAxis had __fastcall->__thiscall
 //  calling-convention bugs fixed (IDA-verified). Default ENABLED.
 #define TEST_DISABLE_VEC3_CROSS_SSE2       0
 #define TEST_DISABLE_SPHERE_VISIBLE_SSE2   0
