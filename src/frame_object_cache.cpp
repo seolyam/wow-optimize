@@ -56,14 +56,22 @@ static volatile DWORD     g_foc_frameId  = 0;
 // ================================================================
 // Original function — patched via direct 5-byte jmp (not MinHook).
 // Calling convention: esi = L (set by caller), type_id on stack.
-// We use inline asm to call it with esi pre-loaded.
+// We must NOT call the patched address directly (infinite recursion).
+// Instead, we use a trampoline: original 5 bytes + jmp to original+5.
 // ================================================================
-static inline int CallOrigFSO(void* L, int type_id) {
+static uint8_t g_fsoTrampoline[10] = {};  // 5 orig bytes + E9 xx xx xx xx (jmp)
+
+static int CallOrigFSO(void* L, int type_id) {
+    // g_fsoTrampoline: [orig_bytes][0xE9][rel32 to original+5]
+    // Call the trampoline which executes the original prologue then continues at original+5
+    typedef int (__fastcall *TrampFn)(int type_id);  // esi = L, ecx = type_id (type_id passed via push)
+    // Actually, type_id is pushed, so __stdcall with 1 arg works
+    typedef int (__stdcall *TrampFn_t)(int type_id);
     int result;
     __asm {
         mov  esi, L
         push type_id
-        mov  eax, 0x004A81B0
+        lea  eax, g_fsoTrampoline
         call eax
         mov  result, eax
     }
@@ -162,6 +170,11 @@ bool InstallFrameObjectCache()
 
     // Save original bytes
     memcpy(g_origBytes, target, 5);
+
+    // Build trampoline: orig_5_bytes + JMP to target+5
+    memcpy(g_fsoTrampoline, g_origBytes, 5);
+    g_fsoTrampoline[5] = 0xE9;  // JMP rel32
+    *(uint32_t*)(g_fsoTrampoline + 6) = (uint32_t)(target + 5) - (uint32_t)(g_fsoTrampoline + 5) - 5;
 
     // Patch with jmp to trampoline
     DWORD oldProtect;
