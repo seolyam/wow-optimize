@@ -395,6 +395,12 @@
 // tester can confirm it in-game (see CONTEXT spellbook-desync lesson).
 #define TEST_DISABLE_EVENT_COALESCER    1
 
+// Event Name Inline Cache — LRU cache on FrameScript event name lookup (0x81B510)
+// IDA-verified hash-table walk replaced with 32×4-way LRU inline cache using
+// interned-string-pointer identity. Bypasses sub_76F640 + sub_76E780 per dispatch.
+// 4000+ FrameScript call sites. Default ENABLED.
+#define TEST_DISABLE_EVENT_NAME_INLINE  0
+
 // Fast SSE2 network GUID unpacking (CDataStore::GetWowGUID at 0x0076DC20)
 #define TEST_DISABLE_NETWORK_GUID_SSE2  0
 

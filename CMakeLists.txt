@@ -163,6 +163,8 @@ add_library(wow_optimize SHARED
     src/event_dispatch_cache.h
     src/event_name_cache.cpp
     src/event_name_cache.h
+    src/event_name_inline.cpp
+    src/event_name_inline.h
     src/lua_getstr_inline.cpp
     src/lua_rawgeti_inline.cpp
     src/lua_rawget_inline.cpp

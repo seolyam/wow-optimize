@@ -211,6 +211,7 @@ static void StopFreezeWatchdog() {
 #include "dbc_lookup_cache.h"
 #include "event_dispatch_cache.h"
 #include "event_name_cache.h"
+#include "event_name_inline.h"
 #include "lua_getstr_inline.h"
 #include "lua_rawgeti_inline.h"
 #include "lua_gettable_safety.h"
@@ -5901,6 +5902,8 @@ static DWORD WINAPI MainThread(LPVOID param) {
 
     Log("--- Event Name Cache ---");
     bool eventNameOk = InstallEventNameCache();
+    Log("--- Event Name Inline Cache ---");
+    bool eventNameInlineOk = InstallEventNameInline();
 
     Log("--- luaH_getstr Inline Optimization ---");
 #if TEST_DISABLE_GETSTR_INLINE
