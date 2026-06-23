@@ -125,6 +125,8 @@ add_library(wow_optimize SHARED
     src/frame_script_dispatch.h
     src/frame_object_cache.cpp
     src/frame_object_cache.h
+    src/frame_event_dedup.cpp
+    src/frame_event_dedup.h
     src/fast_strncmp.cpp
     src/fast_strncmp.h
     src/crt_free_hook.cpp

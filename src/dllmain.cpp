@@ -212,6 +212,7 @@ static void StopFreezeWatchdog() {
 #include "crt_memcpy_fast.h"
 #include "frame_script_dispatch.h"
 #include "frame_object_cache.h"
+#include "frame_event_dedup.h"
 #include "strcat_fast.h"
 #include "script_handler_cache.h"
 #include "dbc_lookup_cache.h"
@@ -998,6 +999,7 @@ static void WINAPI hooked_Sleep(DWORD ms) {
         OnFrameAsyncHooks(g_mainThreadId);
         FrameObjectCache_OnFrame();
         LuaPrecallCache_OnFrame();
+        FrameEventDedup_OnFrame();
 
         PreciseSleep((double)ms);
         return;
@@ -5878,6 +5880,11 @@ static DWORD WINAPI MainThread(LPVOID param) {
     bool frameObjCacheOk = InstallFrameObjectCache();
     CrashDumper::RegisterFeature("FrameObjCache");
     CrashDumper::FeatureSetActive("FrameObjCache", frameObjCacheOk);
+
+    Log("--- Frame Event Deduplication ---");
+    bool eventDedupOk = InstallFrameEventDedup();
+    CrashDumper::RegisterFeature("FrameEventDedup");
+    CrashDumper::FeatureSetActive("FrameEventDedup", eventDedupOk);
 #else
     Log("[FrameObjCache] DISABLED via TEST_DISABLE_FRAME_OBJ_CACHE");
 #endif
