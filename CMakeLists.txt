@@ -235,6 +235,8 @@ add_library(wow_optimize SHARED
     src/lua_numconv_fast.h
     src/lua_stack_fast.cpp
     src/lua_stack_fast.h
+    src/lua_typecheck_inline.cpp
+    src/lua_typecheck_inline.h
     src/ui_accessor_fast.cpp
     src/ui_accessor_fast.h
     src/font_metrics_fast.cpp

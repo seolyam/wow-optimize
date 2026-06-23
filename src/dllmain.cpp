@@ -234,6 +234,7 @@ static void StopFreezeWatchdog() {
 #include "matrix_copy_sse2.h"
 #include "lua_numconv_fast.h"
 #include "lua_stack_fast.h"
+#include "lua_typecheck_inline.h"
 #include "wow_subsystem_hooks.h"
 #include "wow_memory_opt.h"
 #include "wow_source_opt.h"
@@ -5912,6 +5913,11 @@ static DWORD WINAPI MainThread(LPVOID param) {
 #else
     bool getStrInlineOk = InstallLuaGetStrInline();
 #endif
+
+    Log("--- lua_iscfunction Inline Optimization ---");
+    bool luaTypeCheckOk = InstallLuaTypeCheckInline();
+    CrashDumper::RegisterFeature("LuaTypeCheckInline");
+    CrashDumper::FeatureSetActive("LuaTypeCheckInline", luaTypeCheckOk);
 
     Log("--- lua_toboolean Inline Optimization ---");
     bool tobooleanOk = InstallLuaTobooleanInline();

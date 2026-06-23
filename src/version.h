@@ -401,6 +401,12 @@
 // 4000+ FrameScript call sites. Default ENABLED.
 #define TEST_DISABLE_EVENT_NAME_INLINE  0
 
+// Lua Type-Check Inline Hooks — lua_type + lua_iscfunction direct TValue reads.
+// IDA-verified (2026-06-23): lua_type at 0x84DEB0, lua_iscfunction at 0x84DEF0.
+// Hooks bypass index2adr for plain stack indices. Catches billions of nil-checks
+// (addons, table iteration, secure action validation). Default ENABLED.
+#define TEST_DISABLE_LUA_TYPECHECK_INLINE  0
+
 // Fast SSE2 network GUID unpacking (CDataStore::GetWowGUID at 0x0076DC20)
 #define TEST_DISABLE_NETWORK_GUID_SSE2  0
 
