@@ -5925,13 +5925,9 @@ static DWORD WINAPI MainThread(LPVOID param) {
     CrashDumper::FeatureSetActive("LuaTBoolean", tobooleanOk);
 
     Log("--- lua_objlen Inline Optimization ---");
-    // DISABLED: 0x84E1C0 is lua_touserdata, NOT lua_objlen (verified: returns the
-    // userdata pointer for tt 2/7, else 0; pushes nothing). The hook, when probed on
-    // a table, PUSHED a number onto the Lua stack and returned 1 -> stack corruption
-    // plus a bogus non-NULL "userdata pointer" handed to C callers. Misidentified
-    // target, catastrophic; the engine function is left intact.
-    bool objlenOk = false;
-    Log("[LuaObjLen] DISABLED (0x84E1C0 is lua_touserdata, not lua_objlen; stack corruption)");
+    // RE-ENABLED (2026-06-23): Corrected address to 0x84E150 (verified: real lua_objlen)
+    // and fixed return behavior (direct length in EAX, no stack push).
+    bool objlenOk = InstallLuaObjLenInline();
 
     Log("--- lua_rawgeti Inline Optimization ---");
 #if TEST_DISABLE_RAWGETI_INLINE
@@ -8116,6 +8112,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved) {
             ShutdownUIAccessorFast();
             ShutdownFontMetricsFast();
             ShutdownRenderStateDedup();
+            UninstallLuaObjLenInline();
 
             ShutdownEventNameHash();
             ShutdownCDataStoreBatch();

@@ -40,6 +40,9 @@ typedef void       (__cdecl *fn_lua_insert)(lua_State* L, int index);
 typedef void       (__cdecl *fn_lua_remove)(lua_State* L, int index);
 typedef const void* (__cdecl *fn_lua_topointer)(lua_State* L, int index);
 typedef void       (__cdecl *fn_lua_pushvalue)(lua_State* L, int index);
+typedef void       (__cdecl *fn_lua_rawgeti)(lua_State* L, int index, int n);
+typedef void       (__cdecl *fn_lua_rawseti)(lua_State* L, int index, int n);
+typedef void       (__cdecl *fn_lua_pushlstring)(lua_State* L, const char* s, size_t len);
 
 static fn_lua_tolstring   lua_tolstring_   = (fn_lua_tolstring)0x0084E0E0;
 static fn_lua_tonumber    lua_tonumber_    = (fn_lua_tonumber)0x0084E030;
@@ -58,6 +61,9 @@ static fn_lua_insert      lua_insert_      = (fn_lua_insert)0x0084E8C0;
 static fn_lua_remove      lua_remove_      = (fn_lua_remove)0x0084E880;
 static fn_lua_topointer   lua_topointer_   = (fn_lua_topointer)0x0084E0A0;
 static fn_lua_pushvalue   lua_pushvalue_   = (fn_lua_pushvalue)0x0084E630;
+static fn_lua_rawgeti     lua_rawgeti_     = (fn_lua_rawgeti)0x0084E670;
+static fn_lua_rawseti     lua_rawseti_     = (fn_lua_rawseti)0x0084EA00;
+static fn_lua_pushlstring lua_pushlstring_ = (fn_lua_pushlstring)0x0084E300;
 
 typedef void* (__cdecl *fn_luaH_get)(void* t, const void* key);
 typedef void* (__cdecl *fn_luaH_getnum)(void* t, int key);
@@ -85,6 +91,7 @@ static constexpr uintptr_t ADDR_taint_skip    = 0x00D413A4;
 
 #define LUA_TNIL     0
 #define LUA_TBOOLEAN 1
+#define LUA_TLIGHTUSERDATA 2
 #define LUA_TNUMBER  3
 #define LUA_TSTRING  4
 #define LUA_TTABLE   5
@@ -122,6 +129,20 @@ static inline double ReadRawNumber(const RawTValue* tv) {
     double d;
     memcpy(&d, &tv->value, sizeof(double));
     return d;
+}
+
+static inline const char* ReadTStringDirect(RawTValue* tv, size_t* out_len) {
+    if (tv->tt != LUA_TSTRING) return nullptr;
+
+    void* ts_ptr = tv->value.gc;
+    if (!ts_ptr) return nullptr;
+
+    int len = *(int*)((char*)ts_ptr + 8);
+    if (len < 0) return nullptr;
+
+    char* str = (char*)ts_ptr + 16;
+    if (out_len) *out_len = (size_t)len;
+    return str;
 }
 
 // Rosetta cache-disabled flag: set by DllMain after setting ROSETTA_X87_DISABLE_CACHE=1.
@@ -1065,11 +1086,26 @@ static int __cdecl Hooked_Type(lua_State* L) {
 static lua_CFunction_t orig_math_floor = nullptr;
 
 static int __cdecl Hooked_MathFloor(lua_State* L) {
-    if (lua_type_(L, 1) == LUA_TNUMBER) {
-        lua_pushnumber_(L, floor(lua_tonumber_(L, 1)));
-        g_mathHits++;
-        return 1;
+    __try {
+        RawTValue* base = GetStackBaseFast(L);
+        RawTValue* top = GetStackTopFast(L);
+        if (base && top && top > base) {
+            RawTValue* arg = base;
+            if (arg->tt == LUA_TNUMBER) {
+                double val = ReadRawNumber(arg);
+                double result = floor(val);
+                RawTValue* dst = top;
+                dst->value.n = result;
+                dst->tt = LUA_TNUMBER;
+                dst->taint = arg->taint;
+                SetStackTopFast(L, dst + 1);
+                g_mathHits++;
+                return 1;
+            }
+        }
     }
+    __except(EXCEPTION_EXECUTE_HANDLER) {}
+
     g_mathFallbacks++;
     return orig_math_floor(L);
 }
@@ -1077,11 +1113,26 @@ static int __cdecl Hooked_MathFloor(lua_State* L) {
 static lua_CFunction_t orig_math_ceil = nullptr;
 
 static int __cdecl Hooked_MathCeil(lua_State* L) {
-    if (lua_type_(L, 1) == LUA_TNUMBER) {
-        lua_pushnumber_(L, ceil(lua_tonumber_(L, 1)));
-        g_mathHits++;
-        return 1;
+    __try {
+        RawTValue* base = GetStackBaseFast(L);
+        RawTValue* top = GetStackTopFast(L);
+        if (base && top && top > base) {
+            RawTValue* arg = base;
+            if (arg->tt == LUA_TNUMBER) {
+                double val = ReadRawNumber(arg);
+                double result = ceil(val);
+                RawTValue* dst = top;
+                dst->value.n = result;
+                dst->tt = LUA_TNUMBER;
+                dst->taint = arg->taint;
+                SetStackTopFast(L, dst + 1);
+                g_mathHits++;
+                return 1;
+            }
+        }
     }
+    __except(EXCEPTION_EXECUTE_HANDLER) {}
+
     g_mathFallbacks++;
     return orig_math_ceil(L);
 }
@@ -1089,11 +1140,26 @@ static int __cdecl Hooked_MathCeil(lua_State* L) {
 static lua_CFunction_t orig_math_abs = nullptr;
 
 static int __cdecl Hooked_MathAbs(lua_State* L) {
-    if (lua_type_(L, 1) == LUA_TNUMBER) {
-        lua_pushnumber_(L, fabs(lua_tonumber_(L, 1)));
-        g_mathHits++;
-        return 1;
+    __try {
+        RawTValue* base = GetStackBaseFast(L);
+        RawTValue* top = GetStackTopFast(L);
+        if (base && top && top > base) {
+            RawTValue* arg = base;
+            if (arg->tt == LUA_TNUMBER) {
+                double val = ReadRawNumber(arg);
+                double result = fabs(val);
+                RawTValue* dst = top;
+                dst->value.n = result;
+                dst->tt = LUA_TNUMBER;
+                dst->taint = arg->taint;
+                SetStackTopFast(L, dst + 1);
+                g_mathHits++;
+                return 1;
+            }
+        }
     }
+    __except(EXCEPTION_EXECUTE_HANDLER) {}
+
     g_mathFallbacks++;
     return orig_math_abs(L);
 }
@@ -1366,13 +1432,25 @@ static int __cdecl Hooked_MathTanh(lua_State* L) {
 static lua_CFunction_t orig_str_len = nullptr;
 
 static int __cdecl Hooked_StrLen(lua_State* L) {
-    if (lua_type_(L, 1) == LUA_TSTRING) {
-        size_t len = 0;
-        lua_tolstring_(L, 1, &len);
-        lua_pushnumber_(L, (double)len);
-        g_strlenHits++;
-        return 1;
+    __try {
+        RawTValue* base = GetStackBaseFast(L);
+        RawTValue* top = GetStackTopFast(L);
+        if (base && top && top > base) {
+            RawTValue* arg = base;
+            size_t len = 0;
+            if (ReadTStringDirect(arg, &len)) {
+                RawTValue* dst = top;
+                dst->value.n = (double)len;
+                dst->tt = LUA_TNUMBER;
+                dst->taint = arg->taint;
+                SetStackTopFast(L, dst + 1);
+                g_strlenHits++;
+                return 1;
+            }
+        }
     }
+    __except(EXCEPTION_EXECUTE_HANDLER) {}
+
     return orig_str_len(L);
 }
 
@@ -1380,24 +1458,66 @@ static lua_CFunction_t orig_str_byte = nullptr;
 
 static int __cdecl Hooked_StrByte(lua_State* L) {
     int nargs = lua_gettop_(L);
-    if (lua_type_(L, 1) != LUA_TSTRING) return orig_str_byte(L);
+    if (nargs < 1) return orig_str_byte(L);
 
-    if (nargs <= 2) {
-        size_t sLen = 0;
-        const char* s = lua_tolstring_(L, 1, &sLen);
-        if (!s || sLen == 0) return orig_str_byte(L);
+    __try {
+        RawTValue* base = GetStackBaseFast(L);
+        RawTValue* top = GetStackTopFast(L);
+        if (base && top && top >= base + nargs) {
+            size_t sLen = 0;
+            const char* s = ReadTStringDirect(base, &sLen);
+            if (s) {
+                int pos = 1;
+                int end_pos = 1;
 
-        int pos = 1;
-        if (nargs >= 2 && lua_type_(L, 2) == LUA_TNUMBER)
-            pos = (int)lua_tonumber_(L, 2);
+                if (nargs >= 2) {
+                    RawTValue* arg2 = base + 1;
+                    if (arg2->tt == LUA_TNUMBER) {
+                        pos = (int)ReadRawNumber(arg2);
+                    } else {
+                        return orig_str_byte(L);
+                    }
+                }
 
-        if (pos < 0) pos = (int)sLen + pos + 1;
-        if (pos < 1 || pos > (int)sLen) { return 0; }
+                if (nargs >= 3) {
+                    RawTValue* arg3 = base + 2;
+                    if (arg3->tt == LUA_TNUMBER) {
+                        end_pos = (int)ReadRawNumber(arg3);
+                    } else {
+                        return orig_str_byte(L);
+                    }
+                } else {
+                    end_pos = pos;
+                }
 
-        lua_pushnumber_(L, (double)(unsigned char)s[pos - 1]);
-        g_strbyteHits++;
-        return 1;
+                if (pos < 0) pos = (int)sLen + pos + 1;
+                if (end_pos < 0) end_pos = (int)sLen + end_pos + 1;
+
+                if (pos < 1) pos = 1;
+                if (end_pos > (int)sLen) end_pos = (int)sLen;
+
+                if (pos > end_pos) {
+                    return 0;
+                }
+
+                int num_bytes = end_pos - pos + 1;
+                if (num_bytes > 32) {
+                    return orig_str_byte(L);
+                }
+
+                RawTValue* dst = top;
+                for (int k = 0; k < num_bytes; k++) {
+                    dst[k].value.n = (double)(unsigned char)s[pos - 1 + k];
+                    dst[k].tt = LUA_TNUMBER;
+                    dst[k].taint = base->taint;
+                }
+                SetStackTopFast(L, dst + num_bytes);
+                g_strbyteHits++;
+                return num_bytes;
+            }
+        }
     }
+    __except(EXCEPTION_EXECUTE_HANDLER) {}
 
     return orig_str_byte(L);
 }
@@ -1469,50 +1589,60 @@ static int __cdecl Hooked_ToNumber_Global(lua_State* L) {
 static lua_CFunction_t orig_str_sub = nullptr;
 
 static int __cdecl Hooked_StrSub(lua_State* L) {
-    if (lua_type_(L, 1) != LUA_TSTRING) return orig_str_sub(L);
-
-    size_t sLen = 0;
-    const char* s = lua_tolstring_(L, 1, &sLen);
-    if (!s) return orig_str_sub(L);
-
     int nargs = lua_gettop_(L);
+    if (nargs < 1) return orig_str_sub(L);
 
-    int i = 1;
-    int j = (int)sLen;
+    __try {
+        RawTValue* base = GetStackBaseFast(L);
+        RawTValue* top = GetStackTopFast(L);
+        if (base && top && top >= base + nargs) {
+            size_t sLen = 0;
+            const char* s = ReadTStringDirect(base, &sLen);
+            if (s) {
+                int i = 1;
+                int j = (int)sLen;
 
-    if (nargs >= 2 && lua_type_(L, 2) == LUA_TNUMBER)
-        i = (int)lua_tonumber_(L, 2);
-    if (nargs >= 3 && lua_type_(L, 3) == LUA_TNUMBER)
-        j = (int)lua_tonumber_(L, 3);
+                if (nargs >= 2) {
+                    RawTValue* arg2 = base + 1;
+                    if (arg2->tt == LUA_TNUMBER) {
+                        i = (int)ReadRawNumber(arg2);
+                    } else {
+                        return orig_str_sub(L);
+                    }
+                }
+                if (nargs >= 3) {
+                    RawTValue* arg3 = base + 2;
+                    if (arg3->tt == LUA_TNUMBER) {
+                        j = (int)ReadRawNumber(arg3);
+                    } else {
+                        return orig_str_sub(L);
+                    }
+                }
 
-    // Lua string index adjustment
-    if (i < 0) i = (int)sLen + i + 1;
-    if (j < 0) j = (int)sLen + j + 1;
-    if (i < 1) i = 1;
-    if (j > (int)sLen) j = (int)sLen;
+                // Lua string index adjustment
+                if (i < 0) i = (int)sLen + i + 1;
+                if (j < 0) j = (int)sLen + j + 1;
+                if (i < 1) i = 1;
+                if (j > (int)sLen) j = (int)sLen;
 
-    if (i > j) {
-        lua_pushstring_(L, "");
-        g_strsubHits++;
-        return 1;
+                if (i > j) {
+                    lua_pushlstring_(L, "", 0);
+                    g_strsubHits++;
+                    return 1;
+                }
+
+                size_t len = (size_t)(j - i + 1);
+                const char* start = s + (i - 1);
+
+                lua_pushlstring_(L, start, len);
+                g_strsubHits++;
+                return 1;
+            }
+        }
     }
+    __except(EXCEPTION_EXECUTE_HANDLER) {}
 
-    size_t len = (size_t)(j - i + 1);
-    if (len > 4096) return orig_str_sub(L);
-
-    const char* start = s + (i - 1);
-
-    // Bail on embedded NUL (lua_pushstring uses strlen)
-    for (size_t k = 0; k < len; k++) {
-        if (start[k] == '\0') return orig_str_sub(L);
-    }
-
-    char buf[4097];
-    memcpy(buf, start, len);
-    buf[len] = '\0';
-    lua_pushstring_(L, buf);
-    g_strsubHits++;
-    return 1;
+    return orig_str_sub(L);
 }
 
 // SSE2 ASCII case conversion (shared by string.lower / string.upper).
@@ -1736,22 +1866,32 @@ static long g_strCharFallbacks = 0;
 static lua_CFunction_t orig_str_char = nullptr;
 
 static int __cdecl Hooked_StrChar(lua_State* L) {
-    int n = lua_gettop_(L);
-    if (n < 1 || n > 4096) { g_strCharFallbacks++; return orig_str_char(L); }
-
-    char buf[4097];
-    for (int i = 1; i <= n; i++) {
-        if (lua_type_(L, i) != LUA_TNUMBER) { g_strCharFallbacks++; return orig_str_char(L); }
-        double d = lua_tonumber_(L, i);
-        int c = (int)d;
-        if ((double)c != d || c < 1 || c > 255) { g_strCharFallbacks++; return orig_str_char(L); }
-        buf[i - 1] = (char)(unsigned char)c;
+    int nargs = lua_gettop_(L);
+    if (nargs != 1) {
+        g_strCharFallbacks++;
+        return orig_str_char(L);
     }
-    buf[n] = '\0';
 
-    lua_pushstring_(L, buf);
-    g_strCharHits++;
-    return 1;
+    __try {
+        RawTValue* base = GetStackBaseFast(L);
+        if (base) {
+            RawTValue* arg1 = base;
+            if (arg1->tt == LUA_TNUMBER) {
+                double d = ReadRawNumber(arg1);
+                int c = (int)d;
+                if ((double)c == d && c >= 0 && c <= 255) {
+                    char ch = (char)(unsigned char)c;
+                    lua_pushlstring_(L, &ch, 1);
+                    g_strCharHits++;
+                    return 1;
+                }
+            }
+        }
+    }
+    __except(EXCEPTION_EXECUTE_HANDLER) {}
+
+    g_strCharFallbacks++;
+    return orig_str_char(L);
 }
 
 static lua_CFunction_t orig_luaB_rawget = nullptr;
@@ -1967,7 +2107,7 @@ static lua_CFunction_t orig_tbl_insert = nullptr;
 
 static int __cdecl Hooked_TableInsert(lua_State* L) {
     int nargs = lua_gettop_(L);
-    if (nargs != 2) {
+    if (nargs != 2 && nargs != 3) {
         NoteTableInsertFallback();
         return orig_tbl_insert(L);
     }
@@ -1980,14 +2120,7 @@ static int __cdecl Hooked_TableInsert(lua_State* L) {
         }
 
         RawTValue* tableSlot = base;
-        RawTValue* valueSlot = base + 1;
-
         if (tableSlot->tt != LUA_TTABLE) {
-            NoteTableInsertFallback();
-            return orig_tbl_insert(L);
-        }
-
-        if (valueSlot->tt == LUA_TNIL) {
             NoteTableInsertFallback();
             return orig_tbl_insert(L);
         }
@@ -1998,44 +2131,47 @@ static int __cdecl Hooked_TableInsert(lua_State* L) {
             return orig_tbl_insert(L);
         }
 
-        unsigned int len = luaH_getn_(tablePtr);
-        if (len >= 0x7FFFFFFF) {
-            NoteTableInsertFallback();
-            return orig_tbl_insert(L);
-        }
+        int len = (int)luaH_getn_(tablePtr);
 
-        RawTValue* dst = (RawTValue*)luaH_setnum_(L, tablePtr, (int)(len + 1));
-        if (!dst) {
-            NoteTableInsertFallback();
-            return orig_tbl_insert(L);
-        }
-
-        // SAFETY: validate destination pointer before write
-        if (!IsReadableMemory((uintptr_t)dst) || !IsReadableMemory((uintptr_t)dst + sizeof(RawTValue))) {
-            NoteTableInsertFallback();
-            return orig_tbl_insert(L);
-        }
-
-        *dst = *valueSlot;
-
-        if (valueSlot->taint) {
-            if (*(int*)ADDR_taint_enabled && !*(int*)ADDR_taint_skip)
-                *(uint32_t*)ADDR_taint_global = valueSlot->taint;
-        }
-
-        if (valueSlot->tt >= LUA_TSTRING) {
-            uintptr_t valueGc = (uintptr_t)valueSlot->value.gc;
-            uintptr_t tableGc = (uintptr_t)tablePtr;
-
-            if (valueGc &&
-               ((*(uint8_t*)(valueGc + 9) & 3) != 0) &&
-               ((*(uint8_t*)(tableGc + 9) & 4) != 0)) {
-                table_barrier_(L, tablePtr);
+        if (nargs == 2) {
+            // table.insert(t, val) -> insert at len + 1
+            // value is at stack index 2 (base[1]). lua_rawseti(L, 1, len + 1)
+            // will pop the top of stack (base[1]) and set it at len + 1.
+            lua_rawseti_(L, 1, len + 1);
+            NoteTableInsertHit();
+            return 0;
+        } else {
+            // table.insert(t, pos, val)
+            RawTValue* posSlot = base + 1;
+            if (posSlot->tt != LUA_TNUMBER) {
+                NoteTableInsertFallback();
+                return orig_tbl_insert(L);
             }
-        }
 
-        NoteTableInsertHit();
-        return 0;
+            double n = ReadRawNumber(posSlot);
+            int pos = (int)n;
+            if ((double)pos != n) {
+                NoteTableInsertFallback();
+                return orig_tbl_insert(L);
+            }
+
+            if (pos < 1 || pos > len + 1) {
+                NoteTableInsertFallback();
+                return orig_tbl_insert(L);
+            }
+
+            // Shift elements from len down to pos
+            for (int i = len; i >= pos; i--) {
+                lua_rawgeti_(L, 1, i);
+                lua_rawseti_(L, 1, i + 1);
+            }
+
+            // Stack top is back to base + 3, where val is at index 3 (top - 1).
+            // Set val at pos. lua_rawseti will pop index 3.
+            lua_rawseti_(L, 1, pos);
+            NoteTableInsertHit();
+            return 0;
+        }
     }
     __except(EXCEPTION_EXECUTE_HANDLER) {
         NoteTableInsertFallback();
@@ -2071,62 +2207,48 @@ static int __cdecl Hooked_TableRemove(lua_State* L) {
             return orig_tbl_remove(L);
         }
 
-        unsigned int len = luaH_getn_(tablePtr);
+        int len = (int)luaH_getn_(tablePtr);
+        int pos = len;
 
-        if (nargs == 1) {
+        if (nargs == 2) {
+            RawTValue* posSlot = base + 1;
+            if (posSlot->tt != LUA_TNUMBER) {
+                NoteTableRemoveFallback();
+                return orig_tbl_remove(L);
+            }
+            double n = ReadRawNumber(posSlot);
+            pos = (int)n;
+            if ((double)pos != n) {
+                NoteTableRemoveFallback();
+                return orig_tbl_remove(L);
+            }
+        }
+
+        if (pos < 1 || pos > len) {
+            // Out of bounds or table is empty
             if (len == 0) {
-                memset(&tableSlot->value, 0, sizeof(tableSlot->value));
-                tableSlot->tt = LUA_TNIL;
-                tableSlot->taint = *(uint32_t*)ADDR_taint_global;
+                lua_pushnil_(L);
                 NoteTableRemoveHit();
                 return 1;
             }
-        } else {
-            if (len == 0) {
-                NoteTableRemoveFallback();
-                return orig_tbl_remove(L);
-            }
-
-            RawTValue* indexSlot = base + 1;
-            if (indexSlot->tt != LUA_TNUMBER) {
-                NoteTableRemoveFallback();
-                return orig_tbl_remove(L);
-            }
-
-            double n = ReadRawNumber(indexSlot);
-            int iv = (int)n;
-            if ((double)iv != n || iv <= 0 || (unsigned int)iv != len) {
-                NoteTableRemoveFallback();
-                return orig_tbl_remove(L);
-            }
-        }
-
-        RawTValue* src = (RawTValue*)luaH_getnum_(tablePtr, (int)len);
-        if (!src || src->tt == LUA_TNIL) {
             NoteTableRemoveFallback();
             return orig_tbl_remove(L);
         }
 
-        RawTValue* dst = (RawTValue*)luaH_setnum_(L, tablePtr, (int)len);
-        if (!dst) {
-            NoteTableRemoveFallback();
-            return orig_tbl_remove(L);
+        // 1. Push the removed element to return later
+        lua_rawgeti_(L, 1, pos); // Stack has: [nargs]... [nargs+1] removed_element
+
+        // 2. Shift elements from pos+1 to len down by 1
+        for (int i = pos + 1; i <= len; i++) {
+            lua_rawgeti_(L, 1, i);
+            lua_rawseti_(L, 1, i - 1);
         }
 
-        RawTValue* resultSlot = (nargs == 1) ? tableSlot : (base + 1);
-        *resultSlot = *src;
+        // 3. Clear the last element (set to nil)
+        lua_pushnil_(L);
+        lua_rawseti_(L, 1, len);
 
-        if (resultSlot->taint) {
-            if (*(int*)ADDR_taint_enabled && !*(int*)ADDR_taint_skip)
-                *(uint32_t*)ADDR_taint_global = resultSlot->taint;
-        } else {
-            resultSlot->taint = *(uint32_t*)ADDR_taint_global;
-        }
-
-        memset(&dst->value, 0, sizeof(dst->value));
-        dst->tt = LUA_TNIL;
-        dst->taint = *(uint32_t*)ADDR_taint_global;
-
+        // The removed element remains at stack index nargs+1. We return 1.
         NoteTableRemoveHit();
         return 1;
     }
@@ -2387,29 +2509,45 @@ fallback:
 }
 
 static int __cdecl Hooked_RawEqual(lua_State* L) {
-    if (lua_gettop_(L) != 2) goto fallback;
-
-    int t1 = lua_type_(L, 1);
-    int t2 = lua_type_(L, 2);
-
-    // Type mismatch -> not equal
-    if (t1 != t2) {
-        lua_pushboolean_(L, 0);
-        g_rawequalHits++;
-        return 1;
+    __try {
+        RawTValue* base = GetStackBaseFast(L);
+        RawTValue* top = GetStackTopFast(L);
+        if (base && top && (top - base) == 2) {
+            RawTValue* o1 = base;
+            RawTValue* o2 = base + 1;
+            int eq = 0;
+            if (o1->tt != o2->tt) {
+                eq = 0;
+            } else {
+                switch (o1->tt) {
+                    case LUA_TNIL:
+                        eq = 1;
+                        break;
+                    case LUA_TNUMBER:
+                        eq = (ReadRawNumber(o1) == ReadRawNumber(o2));
+                        break;
+                    case LUA_TBOOLEAN:
+                        eq = (o1->value.ptr == o2->value.ptr);
+                        break;
+                    case LUA_TLIGHTUSERDATA:
+                        eq = (o1->value.ptr == o2->value.ptr);
+                        break;
+                    default: // LUA_TSTRING, LUA_TTABLE, LUA_TFUNCTION, LUA_TUSERDATA, LUA_TTHREAD
+                        eq = (o1->value.gc == o2->value.gc);
+                        break;
+                }
+            }
+            RawTValue* dst = top;
+            dst->value.ptr = eq;
+            dst->tt = LUA_TBOOLEAN;
+            dst->taint = *(uint32_t*)ADDR_taint_global;
+            SetStackTopFast(L, dst + 1);
+            g_rawequalHits++;
+            return 1;
+        }
     }
+    __except(EXCEPTION_EXECUTE_HANDLER) {}
 
-    // Type match — nil is always equal
-    if (t1 == LUA_TNIL) {
-        lua_pushboolean_(L, 1);
-        g_rawequalHits++;
-        return 1;
-    }
-
-    // All other types — fallback to original for safety
-    goto fallback;
-
-fallback:
     g_rawequalFallbacks++;
     return orig_luaB_rawequal(L);
 }
@@ -3026,8 +3164,8 @@ static FuncHookEntry g_funcHooks[] = {
     // {nullptr,  "next",     (void*)Hooked_Next_Global,      &orig_luaB_next,        0, false},
     // {nullptr,  "rawget",   (void*)Hooked_RawGet_Global,    &orig_luaB_rawget,      0, false},
     // {nullptr,  "rawset",   (void*)Hooked_RawSet_Global,    &orig_luaB_rawset,      0, false},
-    // {"table",  "insert",   (void*)Hooked_TableInsert,      &orig_tbl_insert,       0, false},
-    // {"table",  "remove",   (void*)Hooked_TableRemove,      &orig_tbl_remove,       0, false},
+    {"table",  "insert",   (void*)Hooked_TableInsert,      &orig_tbl_insert,       0, false},
+    {"table",  "remove",   (void*)Hooked_TableRemove,      &orig_tbl_remove,       0, false},
     {"table",  "concat",   (void*)Hooked_TableConcat,      &orig_tbl_concat,         0, false},
     // {nullptr,  "unpack",   (void*)Hooked_Unpack,           &orig_luaB_unpack,        0, false},
     {nullptr,  "select",   (void*)Hooked_Select,           &orig_luaB_select,        0, false},
