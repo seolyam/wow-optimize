@@ -8122,6 +8122,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved) {
             ShutdownD3D9StateManager();
             ShutdownRenderHooks();
             ShutdownSimdHooks();
+            ShutdownNetworkGuidSSE2Hooks();
             ShutdownLogicHooks();
             ShutdownMemoryHooks();
             ShutdownAsyncHooks();

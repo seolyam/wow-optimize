@@ -21,6 +21,9 @@ static bool g_guidTablesInit = false;
 typedef CDataStore* (__cdecl* GetWowGUID_t)(CDataStore*, uint64_t*);
 static GetWowGUID_t pOrigGetWowGUID = nullptr;
 
+typedef CDataStore* (__thiscall* PutWowGUID_t)(const uint64_t*, CDataStore*);
+static PutWowGUID_t pOrigPutWowGUID = nullptr;
+
 void InitNetworkGuidSSE2() {
     if (g_guidTablesInit) return;
     
@@ -93,6 +96,51 @@ CDataStore* __cdecl Hooked_GetWowGUID(CDataStore* self, uint64_t* outGuid) {
     return pOrigGetWowGUID(self, outGuid);
 }
 
+CDataStore* __fastcall Hooked_PutWowGUID(const uint64_t* guidPtr, void*, CDataStore* self) {
+    __try {
+        if (guidPtr && self && (uintptr_t)guidPtr >= 0x10000 && (uintptr_t)guidPtr < 0xBFFF0000 &&
+            (uintptr_t)self >= 0x10000 && (uintptr_t)self < 0xBFFF0000) {
+            
+            uint64_t guid = *guidPtr;
+            if (guid == 0) {
+                uint32_t wp = self->write_pos;
+                uint32_t end = self->base_offset + self->allocated_size;
+                if (wp + 1 <= end) {
+                    uint8_t* effective_base = self->buffer - self->base_offset;
+                    effective_base[wp] = 0;
+                    self->write_pos = wp + 1;
+                    return self;
+                }
+            } else {
+                uint8_t mask = 0;
+                uint8_t bytes[8];
+                int count = 0;
+                
+                for (int i = 0; i < 8; i++) {
+                    uint8_t b = (uint8_t)(guid >> (i * 8));
+                    if (b != 0) {
+                        mask |= (1 << i);
+                        bytes[count++] = b;
+                    }
+                }
+                
+                uint32_t wp = self->write_pos;
+                uint32_t end = self->base_offset + self->allocated_size;
+                if (wp + 1 + count <= end) {
+                    uint8_t* effective_base = self->buffer - self->base_offset;
+                    effective_base[wp] = mask;
+                    memcpy(effective_base + wp + 1, bytes, count);
+                    self->write_pos = wp + 1 + count;
+                    return self;
+                }
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        // Fall back to original on any exception
+    }
+    return pOrigPutWowGUID(guidPtr, self);
+}
+
 bool InstallNetworkGuidSSE2Hooks() {
     InitNetworkGuidSSE2();
     
@@ -107,7 +155,25 @@ bool InstallNetworkGuidSSE2Hooks() {
         return false;
     }
     Log("[NetworkGuid] SSE2 GUID unpacking hook ACTIVE");
+
+    Log("[NetworkGuid] Hooking CDataStore::PutWowGUID at 0x0076DC80");
+    if (WineSafe_CreateHook((void*)0x0076DC80, (void*)Hooked_PutWowGUID, (void**)&pOrigPutWowGUID) != MH_OK) {
+        Log("[NetworkGuid] Failed to create hook for PutWowGUID");
+        return false;
+    }
+    if (WO_EnableHook((void*)0x0076DC80) != MH_OK) {
+        Log("[NetworkGuid] Failed to enable hook for PutWowGUID");
+        return false;
+    }
+    Log("[NetworkGuid] SSE2 GUID packing hook ACTIVE");
 #endif
 
     return true;
+}
+
+void ShutdownNetworkGuidSSE2Hooks() {
+#if !TEST_DISABLE_NETWORK_GUID_SSE2
+    MH_DisableHook((void*)0x0076DC20);
+    MH_DisableHook((void*)0x0076DC80);
+#endif
 }

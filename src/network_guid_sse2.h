@@ -12,3 +12,6 @@ uint32_t FastUnpackGuidSSE2(const uint8_t* buffer, uint32_t remaining, uint64_t*
 
 // Call this from dllmain.cpp during initialization
 bool InstallNetworkGuidSSE2Hooks();
+
+// Call this from dllmain.cpp during shutdown
+void ShutdownNetworkGuidSSE2Hooks();
