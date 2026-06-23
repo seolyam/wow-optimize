@@ -56,6 +56,7 @@
 #include "lua_rawget_inline.h"
 #include "lua_toboolean_inline.h"
 #include "lua_table_fast.h"
+#include "lua_precall_cache.h"
 #include "strtod_fast.h"
 #include "lua_objlen_inline.h"
 #include "hooks_memory.h"
@@ -994,6 +995,7 @@ static void WINAPI hooked_Sleep(DWORD ms) {
         OnFrameLogicHooks(g_mainThreadId);
         OnFrameAsyncHooks(g_mainThreadId);
         FrameObjectCache_OnFrame();
+        LuaPrecallCache_OnFrame();
 
         PreciseSleep((double)ms);
         return;
@@ -5981,6 +5983,11 @@ static DWORD WINAPI MainThread(LPVOID param) {
     bool tableFastOk = InstallLuaTableFast();
     CrashDumper::RegisterFeature("LuaTableFast");
     CrashDumper::FeatureSetActive("LuaTableFast", tableFastOk);
+
+    Log("--- Lua Precall Inline Cache ---");
+    bool precallOk = InstallLuaPrecallCache();
+    CrashDumper::RegisterFeature("LuaPrecallCache");
+    CrashDumper::FeatureSetActive("LuaPrecallCache", precallOk);
 
     Log("--- Lua VM Engine (Direct-Threaded Interpreter) ---");
     bool vmEngineOk = InstallLuaVMEngine();
