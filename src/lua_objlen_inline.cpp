@@ -21,11 +21,11 @@ static const uint32_t TAINT_CELL = 0x00D4139C;
 
 static inline bool IsTeardownState() {
     uintptr_t gL = *(uintptr_t*)0x00D3F78C;
-    return (gL < 0x10000 || gL > 0xBFFF0000);
+    return (gL < 0x10000);
 }
 
 static __forceinline bool IsValidPtr(uintptr_t p) {
-    return p > 0x10000 && p < 0xBFFF0000;
+    return p > 0x10000;  // /3GB compatible: no upper bound
 }
 
 static __forceinline uintptr_t ResolveTValue(uintptr_t L, int idx, bool* deferToOrig) {
@@ -65,7 +65,22 @@ static int __cdecl Hooked_ObjLen(uintptr_t L, int idx) {
         uintptr_t tv = ResolveTValue(L, idx, &defer);
         if (!defer && tv && tv != NIL_OBJECT) {
             int tt = *(int*)(tv + 8);
-            if (tt == LUA_TSTRING) {
+            if (tt == LUA_TNUMBER) {
+                if (IsValidPtr(L)) {
+                    typedef int (__cdecl *luaV_tostring_fn)(uintptr_t, uintptr_t);
+                    int ok = ((luaV_tostring_fn)0x00856EA0)(L, tv);
+                    if (ok) {
+                        uintptr_t gc = *(uintptr_t*)(tv + 0);
+                        if (IsValidPtr(gc)) {
+                            ++g_objlenFast;
+                            return (int)*(uint32_t*)(gc + 16);
+                        }
+                    }
+                    // Conversion failed - return 0 like the engine
+                    ++g_objlenFast;
+                    return 0;
+                }
+            } else if (tt == LUA_TSTRING) {
                 uintptr_t gc = *(uintptr_t*)(tv + 0);
                 if (IsValidPtr(gc)) {
                     ++g_objlenFast;
