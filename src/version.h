@@ -242,7 +242,7 @@
 //  (L = Lua state). IDA defaulted to __usercall because it saw callee-saved
 //  register use (ebx/esi/edi), not because of a non-standard convention.
 //  MinHook is safe. Default ENABLED.
-#define TEST_DISABLE_LAYOUT_ACCESSOR_FAST  0
+#define TEST_DISABLE_LAYOUT_ACCESSOR_FAST  1  // disabled: __usercall convention mismatch (needs naked asm)
 
 // ================================================================
 // ADDITIONAL COLOSSAL FEATURES & CRASH FIX OVERRIDES

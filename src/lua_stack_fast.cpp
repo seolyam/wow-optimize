@@ -264,116 +264,32 @@ static lua_remove_t orig_lua_remove = nullptr;
 static int __cdecl hook_lua_remove(uintptr_t L, int idx) {
     if (IsTeardownState()) return orig_lua_remove(L, idx);
     __try {
-        uintptr_t top = *(uintptr_t*)(L + 0x0C);
-        uintptr_t base = *(uintptr_t*)(L + 0x10);
+                uintptr_t top = *(uintptr_t*)(L + 0x0C);
+                uintptr_t base = *(uintptr_t*)(L + 0x10);
+
         if (IsValidPtr(top) && IsValidPtr(base)) {
             bool defer = false;
             uintptr_t target = ResolveTValue(L, idx, &defer);
-            if (!defer && target && target >= base && target < top) {
+            if (!defer && target && target >= base && target < top && idx >= -10002) {
                 uint32_t a0 = *(uint32_t*)TAINT_A0;
                 uint32_t a4 = *(uint32_t*)TAINT_A4;
-                uint32_t current_taint = *(uint32_t*)TAINT_CELL;
 
-                uintptr_t curr = target + 16;
-                while (curr < top) {
-                    uint32_t val0 = *(uint32_t*)(curr + 0);
-                    uint32_t val1 = *(uint32_t*)(curr + 4);
-                    uint32_t val2 = *(uint32_t*)(curr + 8);
-                    uint32_t val3 = *(uint32_t*)(curr + 12);
+                uintptr_t src = top - 16;
+                uint32_t val0 = *(uint32_t*)(src + 0);
+                uint32_t val1 = *(uint32_t*)(src + 4);
+                uint32_t val2 = *(uint32_t*)(src + 8);
+                uint32_t val3 = *(uint32_t*)(src + 12);
 
-                    *(uint32_t*)(curr - 16) = val0;
-                    *(uint32_t*)(curr - 12) = val1;
-                    *(uint32_t*)(curr - 8) = val2;
+                *(uint32_t*)(target + 0) = val0;
+                *(uint32_t*)(target + 4) = val1;
+                *(uint32_t*)(target + 8) = val2;
+                *(uint32_t*)(target + 12) = val3;
 
-                    if (val3 != 0) {
-                        *(uint32_t*)(curr - 4) = val3;
-                        if (a0 && !a4) {
-                            current_taint = val3;
-                        }
-                    } else {
-                        *(uint32_t*)(curr - 4) = current_taint;
-                    }
-                    curr += 16;
-                }
-
-                if (a0 && !a4) {
-                    *(uint32_t*)TAINT_CELL = current_taint;
+                if (val3 != 0 && a0 && !a4) {
+                    *(uint32_t*)TAINT_CELL = val3;
                 }
 
                 *(uintptr_t*)(L + 0x0C) = top - 16;
-                return (int)L;
-            }
-        }
-    } __except(EXCEPTION_EXECUTE_HANDLER) {}
-    return orig_lua_remove(L, idx);
-}
-
-// ================================================================
-// 10. lua_insert — 0x0084DCC0
-// ================================================================
-typedef int (__cdecl* lua_insert_t)(uintptr_t L, int idx);
-static lua_insert_t orig_lua_insert = nullptr;
-
-static int __cdecl hook_lua_insert(uintptr_t L, int idx) {
-    if (IsTeardownState()) return orig_lua_insert(L, idx);
-    __try {
-        uintptr_t top = *(uintptr_t*)(L + 0x0C);
-        uintptr_t base = *(uintptr_t*)(L + 0x10);
-        if (IsValidPtr(top) && IsValidPtr(base)) {
-            bool defer = false;
-            uintptr_t target = ResolveTValue(L, idx, &defer);
-            if (!defer && target && target >= base && target < top) {
-                uint32_t a0 = *(uint32_t*)TAINT_A0;
-                uint32_t a4 = *(uint32_t*)TAINT_A4;
-                uint32_t current_taint = *(uint32_t*)TAINT_CELL;
-
-                // Shift elements up from target to top - 16
-                uintptr_t curr = top;
-                while (curr > target) {
-                    uintptr_t src = curr - 16;
-                    uint32_t val0 = *(uint32_t*)(src + 0);
-                    uint32_t val1 = *(uint32_t*)(src + 4);
-                    uint32_t val2 = *(uint32_t*)(src + 8);
-                    uint32_t val3 = *(uint32_t*)(src + 12);
-
-                    *(uint32_t*)(curr + 0) = val0;
-                    *(uint32_t*)(curr + 4) = val1;
-                    *(uint32_t*)(curr + 8) = val2;
-
-                    if (val3 != 0) {
-                        *(uint32_t*)(curr + 12) = val3;
-                        if (a0 && !a4) {
-                            current_taint = val3;
-                        }
-                    } else {
-                        *(uint32_t*)(curr + 12) = current_taint;
-                    }
-                    curr -= 16;
-                }
-
-                // Copy original top element (now at top) to target
-                uint32_t t_val0 = *(uint32_t*)(top + 0);
-                uint32_t t_val1 = *(uint32_t*)(top + 4);
-                uint32_t t_val2 = *(uint32_t*)(top + 8);
-                uint32_t t_val3 = *(uint32_t*)(top + 12);
-
-                *(uint32_t*)(target + 0) = t_val0;
-                *(uint32_t*)(target + 4) = t_val1;
-                *(uint32_t*)(target + 8) = t_val2;
-
-                if (t_val3 != 0) {
-                    *(uint32_t*)(target + 12) = t_val3;
-                    if (a0 && !a4) {
-                        current_taint = t_val3;
-                    }
-                } else {
-                    *(uint32_t*)(target + 12) = current_taint;
-                }
-
-                if (a0 && !a4) {
-                    *(uint32_t*)TAINT_CELL = current_taint;
-                }
-
                 return (int)target;
             }
         }
