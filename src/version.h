@@ -125,7 +125,7 @@
 // the now-fixed SSE2 strncpy hook (sub_76ED20). CRT hooks themselves are
 // safe (page-boundary-checked aligned loads, SEH-guarded, recursion-guarded
 // for mimalloc re-entrancy). Set to 1 to revert for bisection.
-#define TEST_DISABLE_CRT_MEM_FASTPATHS  0
+#define TEST_DISABLE_CRT_MEM_FASTPATHS  1  // disabled: visual corruption on DXVK (bisection Z23=fe41cab)
 
 // Object visibility cache - hooks sub_4D4BB0 to cache GUID->lookup results
 // Stale object pointers corrupt hash table state -> infinite probe loop
@@ -204,11 +204,16 @@
 // CRT strstr SSE2 replacement - Boyer-Moore-Horspool, algorithmic
 #define TEST_DISABLE_STRSTR_SSE2         0
 
+// STRCAT_FAST: SSE2 bounded strncpy replacement for sub_76ED20 (890 callers)
+// Reviewed safe (bounded, page-safe) but UNPROVEN in-game.
+// DISABLED (1) pending in-game validation. Flip to 0 only when validated.
+#define TEST_DISABLE_STRCAT_FAST          1
+
 // CRT memchr + strchr SSE2 - 16-byte SIMD byte scan.
-// RE-ENABLED (2026-06-23): same root cause as CRT_MEM_FASTPATHS (StrcpySSE2
-// heap corruption). Hooks are page-safe aligned loads within 4KB pages,
-// SEH-guarded. Set to 1 for individual bisection.
-#define TEST_DISABLE_CRT_CHAR_SSE2       0
+// DISABLED (1): causes ACCESS_VIOLATION at 0x0087307D on DXVK (bisection Z24=77fdfb8)
+// RE-ENABLED (2026-06-23) but confirmed crash on Circle/DXVK. Disabled for stability.
+#define TEST_DISABLE_CRT_CHAR_SSE2       1
+#define TEST_DISABLE_EVENT_NAME_INLINE   1  // disabled: crash suspect on DXVK (bisection Z19=d55bce7)
 
 // SSE2 4x4 matrix multiply (sub_4C1F00, result = A*B). IDA-verified row-major
 // convention identical to the scalar original; pointer-validated + SEH-guarded.

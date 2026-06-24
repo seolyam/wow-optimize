@@ -5610,7 +5610,7 @@ static DWORD WINAPI MainThread(LPVOID param) {
     InstallCrashFix_87307D();
     InstallCrashFix_7668D2();
     InstallCrashFix_EvictManagedResources();
-    InstallCrashFix_FatalCondition();
+    // InstallCrashFix_FatalCondition(); // DISABLED: spinloop freezes main thread
     CrashDumper::RegisterFeature("LuaVMCache");
     CrashDumper::RegisterFeature("LuaGetTableCache");
     CrashDumper::RegisterFeature("SavedVarsAsync");
@@ -5961,7 +5961,12 @@ static DWORD WINAPI MainThread(LPVOID param) {
     Log("--- Event Name Cache ---");
     bool eventNameOk = InstallEventNameCache();
     Log("--- Event Name Inline Cache ---");
+#if TEST_DISABLE_EVENT_NAME_INLINE
+    bool eventNameInlineOk = false;
+    Log("[EventNameInline] DISABLED (crash suspect on DXVK)");
+#else
     bool eventNameInlineOk = InstallEventNameInline();
+#endif
 
     Log("--- luaH_getstr Inline Optimization ---");
 #if TEST_DISABLE_GETSTR_INLINE
