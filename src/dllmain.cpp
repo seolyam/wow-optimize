@@ -49,10 +49,10 @@
 #include "lua_internals.h"
 #include "lua_vm_cache.h"
 #include "crash_dumper.h"
-#include "crashfix_87307d.h"
-#include "crashfix_7668d2.h"
-#include "crashfix_evict.h"
-#include "crashfix_fatalcondition.h"
+#include "render_null_guard.h"
+#include "cvar_null_guard.h"
+#include "d3d_evict_patch.h"
+#include "strncmp_null_guard.h"
 #include "memory_pressure_governor.h"
 #include "sampling_profiler.h"
 #include "lua_getstr_inline.h"
@@ -5615,9 +5615,6 @@ static DWORD WINAPI MainThread(LPVOID param) {
 #if !TEST_DISABLE_LUAS_NEWLSTR_SSE2
     LuaSNewlstr::Init();
 #endif
-    InstallCrashFix_87307D();
-    InstallCrashFix_7668D2();
-    InstallCrashFix_EvictManagedResources();
     // InstallCrashFix_FatalCondition(); // DISABLED: spinloop freezes main thread
     CrashDumper::RegisterFeature("LuaVMCache");
     CrashDumper::RegisterFeature("LuaGetTableCache");

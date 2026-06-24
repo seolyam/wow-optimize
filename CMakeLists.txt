@@ -74,15 +74,6 @@ add_library(wow_optimize SHARED
     src/lua_fastpath.h
     src/lua_internals.cpp
     src/lua_internals.h
-    src/crashfix_87307d.cpp
-    src/crashfix_87307d.h
-    src/crashfix_7668d2.cpp
-    src/crashfix_7668d2.h
-    src/crashfix_evict.cpp
-    src/crashfix_evict.h
-    src/crashfix_fatalcondition.cpp
-    src/crashfix_fatalcondition.h
-    src/crash_dumper.cpp
     src/render_null_guard.cpp
     src/render_null_guard.h
     src/cvar_null_guard.cpp
