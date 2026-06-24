@@ -180,6 +180,7 @@ static void StopFreezeWatchdog() {
 #include "hot_functions.h"
 #include "fast_strncmp.h"
 #include "render_null_guard.h"
+#include "cvar_watchdog.h"
 #include "cvar_null_guard.h"
 #include "d3d_evict_patch.h"
 #include "strncmp_null_guard.h"
@@ -5579,6 +5580,7 @@ static DWORD WINAPI MainThread(LPVOID param) {
     CrashDumper::RegisterFeature("SamplingProfiler");
 
     Log("--- Engine Stability Guards ---");
+    InitCvarWatchdog();
     InstallRenderNullGuard();
     InstallCvarNullGuard();
     InstallD3DEvictPatch();
