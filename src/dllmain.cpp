@@ -49,19 +49,12 @@
 #include "lua_internals.h"
 #include "lua_vm_cache.h"
 #include "crash_dumper.h"
-#include "render_null_guard.h"
-#include "cvar_null_guard.h"
-#include "d3d_evict_patch.h"
-#include "strncmp_null_guard.h"
 #include "memory_pressure_governor.h"
 #include "sampling_profiler.h"
 #include "lua_getstr_inline.h"
 #include "lua_rawgeti_inline.h"
 #include "lua_rawget_inline.h"
 #include "lua_toboolean_inline.h"
-#include "lua_table_fast.h"
-#include "lua_precall_cache.h"
-#include "lua_bytecode_opt.h"
 #include "strtod_fast.h"
 #include "lua_objlen_inline.h"
 #include "hooks_memory.h"
@@ -172,8 +165,6 @@ static void StopFreezeWatchdog() {
 #include "combatlog_buffer.h"
 #include "addon_dispatcher.h"
 #include "mpq_prefetch.h"
-#include "mpq_decompress_mt.h"
-#include "texture_decode_mt.h"
 #include "obj_vis_cache.h"
 #include "nameplate_batch.h"
 #include "addon_preload.h"
@@ -219,14 +210,11 @@ static void StopFreezeWatchdog() {
 #include "cdatastore_batch.h"
 #include "crt_memcpy_fast.h"
 #include "frame_script_dispatch.h"
-#include "frame_object_cache.h"
-#include "frame_event_dedup.h"
 #include "strcat_fast.h"
 #include "script_handler_cache.h"
 #include "dbc_lookup_cache.h"
 #include "event_dispatch_cache.h"
 #include "event_name_cache.h"
-#include "event_name_inline.h"
 #include "lua_getstr_inline.h"
 #include "lua_rawgeti_inline.h"
 #include "lua_gettable_safety.h"
@@ -249,7 +237,6 @@ static void StopFreezeWatchdog() {
 #include "matrix_copy_sse2.h"
 #include "lua_numconv_fast.h"
 #include "lua_stack_fast.h"
-#include "lua_typecheck_inline.h"
 #include "wow_subsystem_hooks.h"
 #include "wow_memory_opt.h"
 #include "wow_source_opt.h"
@@ -297,24 +284,16 @@ extern "C" void IncrementParticleFrameCount();
 #define CRASH_TEST_DISABLE_LSTRCMP              0   // lstrcmp/lstrcmpiA fast path
 #define CRASH_TEST_DISABLE_PROFILE_CACHE        0   // GetPrivateProfileStringA cache
 #define CRASH_TEST_DISABLE_MSGPUMP_RC1          1   // sub_869E00 frame-continue (CONFIRMED BROKEN: returns 1 with *a1=-1 → infinite freeze)
-#define CRASH_TEST_DISABLE_SWAP_RC1             0   // sub_69E220 swap - glFinish skip
+#define CRASH_TEST_DISABLE_SWAP_RC1             0   // sub_69E220 swap - glFinish skip (re-enabled - was disabled preemptively)
 #define CRASH_TEST_DISABLE_TABLERESHAPE_RC1     1   // luaH_resize table rehash prevention
 #define CRASH_TEST_DISABLE_LUAH_GETSTR          1   // luaH_getstr OLD pointer cache DISABLED - replaced by safe v2 in lua_getstr_inline.cpp
 #define CRASH_TEST_DISABLE_COMBATLOG_FULLCACHE  1   // CombatLog full event cache (stale TString*)
 #define CRASH_TEST_DISABLE_LUA_PUSHSTRING       1   // lua_pushstring intern cache (stale TString*)
 #define CRASH_TEST_DISABLE_LUA_RAWGETI          1   // lua_rawgeti OLD pointer cache DISABLED - CONFIRMED: freezes world load when combined with other features
-#ifndef TEST_DISABLE_RAWGETI_INLINE
 #define TEST_DISABLE_RAWGETI_INLINE             0   // lua_rawgeti inline v2 RE-ENABLED after root-causing vs sub_84E670: the array fast path omitted the engine's taint==0 branch (stamp pushed value with the global taint cell *0xD4139C, then return it), so values read in a tainted context came out untainted; and it resolved GLOBALSINDEX to a wrong slot (L_base+72). Fixed: taint logic now byte-exact to the engine (disasm-verified single-indirection store), pseudo-indices defer to index2adr. Array path only; hash part defers. SEH-guarded. (It was originally disabled as collateral with GetStrInline, not for a confirmed RawGetI bug — aura_env nil was the GetStr high-VA bail.)
-#endif
-#ifndef TEST_DISABLE_RAWGET_INLINE
 #define TEST_DISABLE_RAWGET_INLINE              0   // lua_rawget inline fast path using direct stack resolution and luaH_get (0x85C470) detour.
-#endif
-#ifndef TEST_DISABLE_STRTOD_FAST
 #define TEST_DISABLE_STRTOD_FAST                0   // Fast string-to-number parser (strtod hook)
-#endif
-#ifndef TEST_DISABLE_GETSTR_INLINE
 #define TEST_DISABLE_GETSTR_INLINE              0   // luaH_getstr inline v2 RE-ENABLED after root-cause fix: the chain-walk's hard bounds-check `break` on nodes >0xBFFF0000 bailed mid-chain on /3GB clients (mimalloc backs the whole heap, places arenas high) and returned the nil sentinel for a LIVE key -> WeakAuras aura_env nil. Now walks exactly like sub_85C430 (no early break) with an SEH backstop that defers to the engine on a genuinely corrupt chain. Offsets/hash/nil-sentinel verified identical to the engine.
-#endif
 
 // ---- Roadmap performance features (latency-oriented; FPS is GPU/vsync-bound) ----
 // (TEST_ENABLE_WS_AGGRESSIVE_PIN lives in wow_memory_opt.cpp, where the working set is set.)
@@ -1013,9 +992,6 @@ static void WINAPI hooked_Sleep(DWORD ms) {
         OnFrameRenderHooks(g_mainThreadId);
         OnFrameLogicHooks(g_mainThreadId);
         OnFrameAsyncHooks(g_mainThreadId);
-        FrameObjectCache_OnFrame();
-        LuaPrecallCache_OnFrame();
-        FrameEventDedup_OnFrame();
 
         PreciseSleep((double)ms);
         return;
@@ -1758,9 +1734,9 @@ static BOOL WINAPI hooked_ReadFile(HANDLE hFile, LPVOID lpBuffer,
             if (toCopy < bytesRead) {
                 LARGE_INTEGER newPos2; newPos2.QuadPart = currentPos.QuadPart + toCopy;
                 SetFilePointerEx(hFile, newPos2, NULL, FILE_BEGIN);
-                // Prefetch disabled: synchronous ReadFile on synchronous handles corrupts file pointer
-                // LARGE_INTEGER prefetchOff; prefetchOff.QuadPart = currentPos.QuadPart + bytesRead;
-                // QueuePrefetch(hFile, prefetchOff, readAhead);
+                // Queue async prefetch of next chunk
+                LARGE_INTEGER prefetchOff; prefetchOff.QuadPart = currentPos.QuadPart + bytesRead;
+                QueuePrefetch(hFile, prefetchOff, readAhead);
             }
             ReleaseSRWLockExclusive(&g_cacheLock);
             return TRUE;
@@ -1794,8 +1770,7 @@ static BOOL WINAPI hooked_ReadFile(HANDLE hFile, LPVOID lpBuffer,
         }
     #endif    
 
-    // === Async prefetch check (disabled) ===
-    /*
+    // === Async prefetch check ===
     if (IsMpqHandle(hFile)) {
         if (CheckPrefetch(hFile, currentPos, lpBuffer, nBytesToRead, lpBytesRead)) {
             LARGE_INTEGER newPos; newPos.QuadPart = currentPos.QuadPart + nBytesToRead;
@@ -1803,7 +1778,6 @@ static BOOL WINAPI hooked_ReadFile(HANDLE hFile, LPVOID lpBuffer,
             return TRUE;
         }
     }
-    */
 
     return orig_ReadFile(hFile, lpBuffer, nBytesToRead, lpBytesRead, lpOverlapped);
 
@@ -5615,7 +5589,6 @@ static DWORD WINAPI MainThread(LPVOID param) {
 #if !TEST_DISABLE_LUAS_NEWLSTR_SSE2
     LuaSNewlstr::Init();
 #endif
-    // InstallCrashFix_FatalCondition(); // DISABLED: spinloop freezes main thread
     CrashDumper::RegisterFeature("LuaVMCache");
     CrashDumper::RegisterFeature("LuaGetTableCache");
     CrashDumper::RegisterFeature("SavedVarsAsync");
@@ -5838,25 +5811,11 @@ static DWORD WINAPI MainThread(LPVOID param) {
     Log("--- Network GUID Fast Path ---");
     InstallNetworkGuidSSE2Hooks();
 
-    Log("--- MPQ Deflate SSE2 Fast Path ---");
-    bool mpqDeflateOk = InstallMpqDeflateSSE2();
-    CrashDumper::RegisterFeature("MPQDeflateSSE2");
-    CrashDumper::FeatureSetActive("MPQDeflateSSE2", mpqDeflateOk);
-
-    Log("--- Parallel BLP Texture Decode ---");
-    bool texDecMtOk = InstallTextureDecodeMT();
-    CrashDumper::RegisterFeature("TextureDecodeMT");
-    CrashDumper::FeatureSetActive("TextureDecodeMT", texDecMtOk);
-
     Log("--- Matrix SSE2 Fast Path ---");
     InstallMatrixCopySSE2();
 
     Log("--- Lua Number Conversion Fast Path ---");
-#if !TEST_DISABLE_LUA_NUMCONV_FAST
     InstallLuaNumConvFast();
-#else
-    Log("[LuaNumConvFast] DISABLED via TEST_DISABLE_LUA_NUMCONV_FAST");
-#endif
 
     Log("--- Deferred Field Updates ---");
     bool fieldOk = InstallFieldUpdateHook();
@@ -5902,20 +5861,6 @@ static DWORD WINAPI MainThread(LPVOID param) {
     Log("[UIAccessorFast] DISABLED via TEST_DISABLE_UI_ACCESSOR_FAST");
 #endif
 
-    Log("--- Frame Object Cache (FrameScript_GetObject) ---");
-#if !TEST_DISABLE_FRAME_OBJ_CACHE
-    bool frameObjCacheOk = InstallFrameObjectCache();
-    CrashDumper::RegisterFeature("FrameObjCache");
-    CrashDumper::FeatureSetActive("FrameObjCache", frameObjCacheOk);
-
-    Log("--- Frame Event Deduplication ---");
-    bool eventDedupOk = InstallFrameEventDedup();
-    CrashDumper::RegisterFeature("FrameEventDedup");
-    CrashDumper::FeatureSetActive("FrameEventDedup", eventDedupOk);
-#else
-    Log("[FrameObjCache] DISABLED via TEST_DISABLE_FRAME_OBJ_CACHE");
-#endif
-
     Log("--- Font Metrics Fast Paths ---");
 #if !TEST_DISABLE_FONT_METRICS_FAST
     bool fontMetricsOk = InstallFontMetricsFast();
@@ -5927,8 +5872,7 @@ static DWORD WINAPI MainThread(LPVOID param) {
 
 
     Log("--- Render State Deduplication ---");
-    // bool renderDedupOk = InstallRenderStateDedup();  // DISABLED — D3D device transition crash suspect
-    Log("[RenderDedup] DISABLED — D3D device transition crash suspect");
+    bool renderDedupOk = InstallRenderStateDedup();
 
     Log("--- Lua SetTable Cache ---");
     bool setTableCacheOk = InstallLuaSetTableCache();
@@ -5965,13 +5909,6 @@ static DWORD WINAPI MainThread(LPVOID param) {
 
     Log("--- Event Name Cache ---");
     bool eventNameOk = InstallEventNameCache();
-    Log("--- Event Name Inline Cache ---");
-#if TEST_DISABLE_EVENT_NAME_INLINE
-    bool eventNameInlineOk = false;
-    Log("[EventNameInline] DISABLED (crash suspect on DXVK)");
-#else
-    bool eventNameInlineOk = InstallEventNameInline();
-#endif
 
     Log("--- luaH_getstr Inline Optimization ---");
 #if TEST_DISABLE_GETSTR_INLINE
@@ -5981,20 +5918,19 @@ static DWORD WINAPI MainThread(LPVOID param) {
     bool getStrInlineOk = InstallLuaGetStrInline();
 #endif
 
-    Log("--- lua_iscfunction Inline Optimization ---");
-    bool luaTypeCheckOk = InstallLuaTypeCheckInline();
-    CrashDumper::RegisterFeature("LuaTypeCheckInline");
-    CrashDumper::FeatureSetActive("LuaTypeCheckInline", luaTypeCheckOk);
-
     Log("--- lua_toboolean Inline Optimization ---");
     bool tobooleanOk = InstallLuaTobooleanInline();
     CrashDumper::RegisterFeature("LuaTBoolean");
     CrashDumper::FeatureSetActive("LuaTBoolean", tobooleanOk);
 
     Log("--- lua_objlen Inline Optimization ---");
-    // RE-ENABLED (2026-06-23): Corrected address to 0x84E150 (verified: real lua_objlen)
-    // and fixed return behavior (direct length in EAX, no stack push).
-    bool objlenOk = InstallLuaObjLenInline();
+    // DISABLED: 0x84E1C0 is lua_touserdata, NOT lua_objlen (verified: returns the
+    // userdata pointer for tt 2/7, else 0; pushes nothing). The hook, when probed on
+    // a table, PUSHED a number onto the Lua stack and returned 1 -> stack corruption
+    // plus a bogus non-NULL "userdata pointer" handed to C callers. Misidentified
+    // target, catastrophic; the engine function is left intact.
+    bool objlenOk = false;
+    Log("[LuaObjLen] DISABLED (0x84E1C0 is lua_touserdata, not lua_objlen; stack corruption)");
 
     Log("--- lua_rawgeti Inline Optimization ---");
 #if TEST_DISABLE_RAWGETI_INLINE
@@ -6026,50 +5962,15 @@ static DWORD WINAPI MainThread(LPVOID param) {
     Log("--- luaH_newkey Safety Patch (0x85CB43 crash fix) ---");
     InstallLuaNewKeySafety();
 
-    Log("--- Lua Table Access Fast Paths (gettable + settable) ---");
-#if !TEST_DISABLE_TABLE_FAST
-    bool tableFastOk = InstallLuaTableFast();
-    CrashDumper::RegisterFeature("LuaTableFast");
-    CrashDumper::FeatureSetActive("LuaTableFast", tableFastOk);
-#else
-    Log("[LuaTableFast] DISABLED via TEST_DISABLE_TABLE_FAST");
-#endif
-
-    Log("--- Lua Precall Inline Cache ---");
-#if !TEST_DISABLE_PRECALL_CACHE
-    bool precallOk = InstallLuaPrecallCache();
-    CrashDumper::RegisterFeature("LuaPrecallCache");
-    CrashDumper::FeatureSetActive("LuaPrecallCache", precallOk);
-#else
-    Log("[PrecallCache] DISABLED via TEST_DISABLE_PRECALL_CACHE");
-#endif
-
-    Log("--- Lua Bytecode Optimizer ---");
-#if !TEST_DISABLE_BYTECODE_OPT
-    bool bytecodeOptOk = InstallLuaBytecodeOpt();
-    CrashDumper::RegisterFeature("BytecodeOpt");
-    CrashDumper::FeatureSetActive("BytecodeOpt", bytecodeOptOk);
-#else
-    Log("[BytecodeOpt] DISABLED via TEST_DISABLE_BYTECODE_OPT");
-#endif
-
     Log("--- Lua VM Engine (Direct-Threaded Interpreter) ---");
-#if !TEST_DISABLE_LUA_VM_OPT
     bool vmEngineOk = InstallLuaVMEngine();
     CrashDumper::RegisterFeature("LuaVMEngine");
     CrashDumper::FeatureSetActive("LuaVMEngine", vmEngineOk);
-#else
-    Log("[VMEngine] DISABLED via TEST_DISABLE_LUA_VM_OPT");
-#endif
 
     Log("--- Lua VM Phase3 Optimizations ---");
-#if !TEST_DISABLE_LUA_VM_PHASE3
     bool vmPhase3Ok = LuaVMPhase3::Init();
     CrashDumper::RegisterFeature("LuaVMPhase3");
     CrashDumper::FeatureSetActive("LuaVMPhase3", vmPhase3Ok);
-#else
-    Log("[LuaVMPhase3] DISABLED via TEST_DISABLE_LUA_VM_PHASE3");
-#endif
 
     Log("--- Hardware Cursor ---");
     bool cursorOk = InstallHardwareCursorHooks();
@@ -6126,12 +6027,8 @@ static DWORD WINAPI MainThread(LPVOID param) {
     // is safe and runs instead.
     bool rttiCacheOk = false;
 
-    // StreamBuffer hooks (0x47B3C0/0x47B0A0) are DUPLICATES of DataStore
-    // (CONTEXT lesson 8) — DataStore installs first and wins the hook.
-    // Removing to eliminate the "FAILED (no hooks installed)" log spam.
-    // The stream read/write functionality is already covered by DataStore.
-    Log("--- Stream Buffer Fast Path (merged with DataStore, same addresses) ---");
-    bool streamBufOk = true; // DataStore already covers 0x47B3C0/0x47B0A0
+    Log("--- Stream Buffer Fast Path ---");
+    bool streamBufOk = InstallStreamBufferFastPath();
 
     bool luaOk = false;
     Log("");
@@ -6359,11 +6256,7 @@ static DWORD WINAPI MainThread(LPVOID param) {
     bool memoryOptMem = WowMemoryOpt::ApplyMemoryOptimizations();
 
     Log("--- Source-Level Optimizations ---");
-#if !TEST_DISABLE_SOURCE_OPT
     bool sourceOptOk = WowSourceOpt::InstallAll();
-#else
-    Log("[SourceOpt] DISABLED via TEST_DISABLE_SOURCE_OPT");
-#endif
 
     Log("--- TLS Object Cache ---");
     bool tlsObjCacheOk = TlsObjectCache::Install();
@@ -6875,24 +6768,21 @@ static lstrcmpiA_fn orig_lstrcmpiA = nullptr;
 static int WINAPI hooked_lstrcmpA(LPCSTR lpString1, LPCSTR lpString2) {
     if (!lpString1 || !lpString2) goto lstr_fallback;
 
-    int i = 0;
-    while (true) {
-        unsigned char c1 = (unsigned char)lpString1[i];
-        unsigned char c2 = (unsigned char)lpString2[i];
+    int len1 = 0, len2 = 0;
+    for (const char* p = lpString1; *p && len1 < 256; p++, len1++);
+    if (len1 >= 256) goto lstr_fallback;
+    for (const char* p = lpString2; *p && len2 < 256; p++, len2++);
+    if (len2 >= 256) goto lstr_fallback;
 
-        if (c1 > 127 || c2 > 127 || i >= 256) goto lstr_fallback;
+    if (len1 != len2) { g_lstrcmpHits++; return len1 < len2 ? -1 : 1; }
 
-        if (c1 != c2) {
-            g_lstrcmpHits++;
-            return (int)c1 - (int)c2;
-        }
-
-        if (c1 == '\0') {
-            g_lstrcmpHits++;
-            return 0;
-        }
-        i++;
+    for (int i = 0; i < len1; i++) {
+        if ((unsigned char)lpString1[i] > 127 || (unsigned char)lpString2[i] > 127)
+            goto lstr_fallback;
     }
+
+    g_lstrcmpHits++;
+    return memcmp(lpString1, lpString2, len1);
 
 lstr_fallback:
     g_lstrcmpFallbacks++;
@@ -6902,29 +6792,28 @@ lstr_fallback:
 static int WINAPI hooked_lstrcmpiA(LPCSTR lpString1, LPCSTR lpString2) {
     if (!lpString1 || !lpString2) goto lstri_fallback;
 
-    int i = 0;
-    while (true) {
+    int len1 = 0, len2 = 0;
+    for (const char* p = lpString1; *p && len1 < 256; p++, len1++);
+    if (len1 >= 256) goto lstri_fallback;
+    for (const char* p = lpString2; *p && len2 < 256; p++, len2++);
+    if (len2 >= 256) goto lstri_fallback;
+
+    if (len1 != len2) { g_lstrcmpHits++; return len1 < len2 ? -1 : 1; }
+
+    for (int i = 0; i < len1; i++) {
         unsigned char c1 = (unsigned char)lpString1[i];
         unsigned char c2 = (unsigned char)lpString2[i];
-
-        if (c1 > 127 || c2 > 127 || i >= 256) goto lstri_fallback;
-
-        unsigned char u1 = c1;
-        unsigned char u2 = c2;
-        if (u1 >= 'a' && u1 <= 'z') u1 -= 32;
-        if (u2 >= 'a' && u2 <= 'z') u2 -= 32;
-
-        if (u1 != u2) {
+        if (c1 > 127 || c2 > 127) goto lstri_fallback;
+        if (c1 >= 'a' && c1 <= 'z') c1 -= 32;
+        if (c2 >= 'a' && c2 <= 'z') c2 -= 32;
+        if (c1 != c2) {
             g_lstrcmpHits++;
-            return (int)u1 - (int)u2;
+            return (int)c1 - (int)c2;
         }
-
-        if (c1 == '\0') {
-            g_lstrcmpHits++;
-            return 0;
-        }
-        i++;
     }
+
+    g_lstrcmpHits++;
+    return 0;
 
 lstri_fallback:
     g_lstrcmpFallbacks++;
@@ -8222,7 +8111,6 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved) {
             ShutdownUIAccessorFast();
             ShutdownFontMetricsFast();
             ShutdownRenderStateDedup();
-            UninstallLuaObjLenInline();
 
             ShutdownEventNameHash();
             ShutdownCDataStoreBatch();
@@ -8232,7 +8120,6 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved) {
             ShutdownD3D9StateManager();
             ShutdownRenderHooks();
             ShutdownSimdHooks();
-            ShutdownNetworkGuidSSE2Hooks();
             ShutdownLogicHooks();
             ShutdownMemoryHooks();
             ShutdownAsyncHooks();
