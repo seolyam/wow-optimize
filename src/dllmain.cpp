@@ -182,7 +182,6 @@ static void StopFreezeWatchdog() {
 #include "render_null_guard.h"
 #include "cvar_watchdog.h"
 #include "lua_precall_cache.h"
-#include "lua_table_prealloc.h"
 #include "cvar_null_guard.h"
 #include "d3d_evict_patch.h"
 #include "strncmp_null_guard.h"
@@ -5851,9 +5850,6 @@ static DWORD WINAPI MainThread(LPVOID param) {
 
     Log("--- luaD_precall Dispatch Cache ---");
     bool precallCacheOk = InstallLuaPrecallCache();
-
-    Log("--- Lua Table Pre-Allocation ---");
-    bool tablePreallocOk = InstallLuaTablePrealloc();
 
     Log("--- UI Accessor Fast Paths ---");
 #if !TEST_DISABLE_UI_ACCESSOR_FAST
