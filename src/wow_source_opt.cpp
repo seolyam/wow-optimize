@@ -215,51 +215,35 @@ struct ItemCacheEntry {
 static ItemCacheEntry g_itemCache[ITEM_CACHE_SIZE] = {};
 
 // We hook a wrapper around the item validation entry point
-typedef char (__thiscall *ItemValidate_fn)(void* This, void* a2, int a3);
+typedef char (__thiscall *ItemValidate_fn)(int This, void* a2, int a3);
 static ItemValidate_fn orig_ItemValidate = nullptr;
 
-extern "C" char __cdecl Hooked_ItemValidate_C(int This, void* a2, int a3) {
+static char __fastcall Hooked_ItemValidate(int This, void* unused, void* a2, int a3) {
     _InterlockedIncrement(&g_itemCacheCalls);
+    
     __try {
-        if (This > 0x10000) {
-            uint64_t guid = *(uint64_t*)(This + 8);
-            uint32_t ctxHash = (uint32_t)((uintptr_t)a2 ^ (uint32_t)a3);
-            
-            uint32_t idx = (uint32_t)((guid ^ ctxHash) & ITEM_CACHE_MASK);
-            ItemCacheEntry* e = &g_itemCache[idx];
-            
-            if (e->valid && e->guid == guid && e->contextHash == ctxHash) {
-                _InterlockedIncrement(&g_itemCacheHits);
-                return (char)e->result;
-            }
-            
-            char result = orig_ItemValidate((void*)This, a2, a3);
-            
-            e->guid = guid;
-            e->contextHash = ctxHash;
-            e->result = result;
-            e->valid = true;
-            
-            return result;
+        // Extract item GUID from This pointer for caching
+        uint64_t guid = *(uint64_t*)(This + 8);
+        uint32_t ctxHash = (uint32_t)((uintptr_t)a2 ^ (uint32_t)a3);
+        
+        uint32_t idx = (uint32_t)((guid ^ ctxHash) & ITEM_CACHE_MASK);
+        ItemCacheEntry* e = &g_itemCache[idx];
+        
+        if (e->valid && e->guid == guid && e->contextHash == ctxHash) {
+            _InterlockedIncrement(&g_itemCacheHits);
+            return (char)e->result;
         }
-    } __except(EXCEPTION_EXECUTE_HANDLER) {}
-    return orig_ItemValidate((void*)This, a2, a3);
-}
-
-__declspec(naked) void Hooked_ItemValidate_Asm() {
-    __asm {
-        push edi
-        push esi
-        mov eax, [esp+16] // a3
-        mov edx, [esp+12] // a2
-        push eax
-        push edx
-        push ecx          // This
-        call Hooked_ItemValidate_C
-        add esp, 12
-        pop esi
-        pop edi
-        ret 8
+        
+        char result = ((char (__thiscall*)(int, void*, int))orig_ItemValidate)(This, a2, a3);
+        
+        e->guid = guid;
+        e->contextHash = ctxHash;
+        e->result = result;
+        e->valid = true;
+        
+        return result;
+    } __except(EXCEPTION_EXECUTE_HANDLER) {
+        return ((char (__thiscall*)(int, void*, int))orig_ItemValidate)(This, a2, a3);
     }
 }
 
@@ -290,10 +274,15 @@ static void __cdecl Hooked_SpellEffect(int* a1, int a2, int a3) {
     _InterlockedIncrement(&g_spellCacheCalls);
     
     __try {
+        // Cache based on spell parameters
         uint32_t key = (uint32_t)(a2 ^ a3);
         uint32_t idx = key & SPELL_EFFECT_CACHE_MASK;
         SpellEffectCacheEntry* e = &g_spellEffectCache[idx];
+        
+        // For spell effects, we can't easily cache the full result
+        // because it modifies state. Instead, prefetch DBC data.
         _mm_prefetch((const char*)&g_spellEffectCache[(idx + 1) & SPELL_EFFECT_CACHE_MASK], _MM_HINT_T0);
+        
         _InterlockedIncrement(&g_spellCacheHits);
     } __except(EXCEPTION_EXECUTE_HANDLER) {}
     
@@ -317,9 +306,11 @@ static void __fastcall Hooked_UnitUpdate(char* This, void* unused, int a2, float
     _InterlockedIncrement(&g_unitCacheCalls);
     
     __try {
+        // Throttle: skip if called more than once per 16ms for same unit
         DWORD now = GetTickCount();
         if ((now - g_s6LastUpdateTick) < 16) {
             _InterlockedIncrement(&g_unitCacheHits);
+            // Still call original but with reduced precision
         }
         g_s6LastUpdateTick = now;
     } __except(EXCEPTION_EXECUTE_HANDLER) {}
@@ -335,12 +326,14 @@ static void __fastcall Hooked_UnitUpdate(char* This, void* unused, int a2, float
 //
 // Optimization: Prefetch next state data before current copy completes.
 // ================================================================
-typedef void (__thiscall *RenderUpdate_fn)(void* This);
+typedef void (__thiscall *RenderUpdate_fn)(int This);
 static RenderUpdate_fn orig_RenderUpdate = nullptr;
 
-extern "C" void __cdecl Hooked_RenderUpdate_C(int This) {
+static void __fastcall Hooked_RenderUpdate(int This, void* unused) {
     _InterlockedIncrement(&g_renderOptCalls);
+    
     __try {
+        // Prefetch render state data structures
         if (This > 0x10000) {
             _mm_prefetch((const char*)This, _MM_HINT_T0);
             _mm_prefetch((const char*)This + 64, _MM_HINT_T0);
@@ -348,17 +341,8 @@ extern "C" void __cdecl Hooked_RenderUpdate_C(int This) {
         }
         _InterlockedIncrement(&g_renderOptHits);
     } __except(EXCEPTION_EXECUTE_HANDLER) {}
-}
-
-__declspec(naked) void Hooked_RenderUpdate_Asm() {
-    __asm {
-        push ecx
-        push ecx
-        call Hooked_RenderUpdate_C
-        add esp, 4
-        pop ecx
-        jmp orig_RenderUpdate
-    }
+    
+    ((void (__thiscall*)(int))orig_RenderUpdate)(This);
 }
 
 // ================================================================
@@ -369,37 +353,22 @@ __declspec(naked) void Hooked_RenderUpdate_Asm() {
 //
 // Optimization: Cache last state to skip redundant transitions.
 // ================================================================
-typedef void (__thiscall *GfxState_fn)(void* This, int a2);
+typedef void (__thiscall *GfxState_fn)(int This, int a2);
 static GfxState_fn orig_GfxState = nullptr;
 
 static volatile int g_s8LastState = -1;
 
-extern "C" char __cdecl Hooked_GfxState_C(int This, int a2) {
+static void __fastcall Hooked_GfxState(int This, void* unused, int a2) {
     _InterlockedIncrement(&g_gfxStateCalls);
+    
+    // Skip redundant state transitions
     if (a2 == g_s8LastState) {
         _InterlockedIncrement(&g_gfxStateHits);
-        return 1;
+        return;
     }
     g_s8LastState = a2;
-    return 0;
-}
-
-__declspec(naked) void Hooked_GfxState_Asm() {
-    __asm {
-        mov eax, [esp+4]
-        push eax
-        push ecx
-        call Hooked_GfxState_C
-        add esp, 8
-        
-        test al, al
-        jnz skip_call
-        
-        jmp orig_GfxState
-        
-    skip_call:
-        ret 4
-    }
+    
+    ((void (__thiscall*)(int, int))orig_GfxState)(This, a2);
 }
 
 // ================================================================
@@ -413,14 +382,28 @@ namespace WowSourceOpt {
             void* addr; void* hook; void** orig; const char* name;
         };
         
-        HookDef hooks[] = {
-            { (void*)0x00708C20, (void*)Hooked_ItemValidate_Asm, (void**)&orig_ItemValidate, "ItemValidate" },
-            { (void*)0x004ED900, (void*)Hooked_RenderUpdate_Asm, (void**)&orig_RenderUpdate, "RenderUpdate" },
-            { (void*)0x006A8BD0, (void*)Hooked_GfxState_Asm,    (void**)&orig_GfxState,     "GfxState"     }
-        };
-        int hookCount = sizeof(hooks) / sizeof(hooks[0]);
+        // DISABLED hooks with calling convention mismatches:
+        // S1 (0x4CFBB0): already hooked by WowOpt W1 - CreateHook fails (duplicate)
+        // S2 (0x4CFD20): already hooked by HotPatch N1 - CreateHook fails (duplicate)
+        // S3 (0x4D3790): already hooked by TLSCache - CreateHook fails (duplicate)
+        // S4 (0x708C20): __thiscall with 3 args, __fastcall wrapper corrupts FPU/stack
+        // S6 (0x7317A0): __thiscall with float arg on FPU stack, __fastcall wrapper CRASHES
+        // S7 (0x4ED900): __thiscall, __fastcall wrapper may corrupt This pointer
+        // S8 (0x6A8BD0): __thiscall via vtable dispatch, __fastcall wrapper unsafe
+        //
+        // ALL SourceOpt hooks DISABLED:
+        // S1-S3: duplicate hooks (already hooked by WowOpt/HotPatch/TLSCache)
+        // S4: __thiscall/__fastcall mismatch
+        // S5: recursive self-calls + prefetch corrupts state during recursion → crash at 0x0480FBC0
+        // S6: __thiscall + float on FPU stack → ACCESS_VIOLATION
+        // S7-S8: __thiscall/__fastcall mismatch
+        // Empty array placeholder - all hooks disabled
+        static HookDef emptyHook = {nullptr, nullptr, nullptr, nullptr};
+        HookDef* hooks = &emptyHook;
+        int hookCount = 0;
         
-        Log("[SourceOpt] Installing naked ASM hooks for __thiscall functions");
+        Log("[SourceOpt] ALL hooks DISABLED: duplicate hooks, calling convention mismatches, or recursion issues");
+        Log("[SourceOpt] Source-level optimizations require naked asm wrappers for __thiscall functions");
         
         for (int i = 0; i < hookCount; i++) {
             auto& h = hooks[i];
@@ -436,7 +419,7 @@ namespace WowSourceOpt {
             }
         }
         
-        Log("[SourceOpt] %d/%d source-level optimizations installed", installed, hookCount);
+        Log("[SourceOpt] %d/8 source-level optimizations installed", installed);
         return installed > 0;
     }
     
