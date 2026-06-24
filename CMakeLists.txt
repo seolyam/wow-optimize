@@ -81,8 +81,6 @@ add_library(wow_optimize SHARED
     src/cvar_watchdog.h
     src/lua_precall_cache.cpp
     src/lua_precall_cache.h
-    src/lua_table_prealloc.cpp
-    src/lua_table_prealloc.h
     src/render_null_guard.h
     src/cvar_null_guard.cpp
     src/cvar_null_guard.h
