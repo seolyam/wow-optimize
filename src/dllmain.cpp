@@ -181,6 +181,7 @@ static void StopFreezeWatchdog() {
 #include "fast_strncmp.h"
 #include "render_null_guard.h"
 #include "cvar_watchdog.h"
+#include "lua_precall_cache.h"
 #include "cvar_null_guard.h"
 #include "d3d_evict_patch.h"
 #include "strncmp_null_guard.h"
@@ -5846,6 +5847,9 @@ static DWORD WINAPI MainThread(LPVOID param) {
     bool luaStackFastOk = false;
     Log("[LuaStackFast] DISABLED via TEST_DISABLE_LUA_STACK_FAST");
 #endif
+
+    Log("--- luaD_precall Dispatch Cache ---");
+    bool precallCacheOk = InstallLuaPrecallCache();
 
     Log("--- UI Accessor Fast Paths ---");
 #if !TEST_DISABLE_UI_ACCESSOR_FAST
